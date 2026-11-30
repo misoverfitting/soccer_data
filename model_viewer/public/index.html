@@ -44,13 +44,22 @@
     <b>Danger</b> (notebook Section 8f, extended): how dangerous the attackers the defence has left free are. Each attacker
     is projected 3 s ahead, each defender is assigned one attacker, and an attacker counts as covered if their defender gets
     there within the ball's travel time + 1 s (half if not goal-side); D = the sum of the two highest V × (1 − covered).
-    The toggle switches to the original Section 8d score: 1 s ahead, the single most dangerous attacker. On held-out matches
-    the extended score tracks peak EPV over the next four actions at ρ 0.141, against 0.106 for 8d. Integrity says how
-    close the defence is to winning the ball back; danger says how dangerous the next actions get if it doesn't. The badge on
-    each pitch shows both. Danger is the same in v2 and v3: carries change the ball carrier's options, not who is free.
-    The two difference views separate the changes:
-    v2 − v0 is what fitting changed, v3 − v2 is what carries changed.
-    Surfaces are always from the attacking team's point of view.</p>
+    The switch chooses between <i>two free runners, 3 s ahead</i> (the default) and <i>one free runner, 1 s ahead</i> (the
+    original Section 8d score). On held-out matches the first tracks peak EPV over the next four actions at ρ 0.141, against
+    0.106 for the second, and it spots runs earlier, but it is a little jumpier. Integrity says how close the defence is to
+    winning the ball back; danger says how dangerous the next actions get if it doesn't. The badge on each pitch shows both.</p>
+    <p><b>v2 and v3 on each tab.</b> Carries change gain and integrity, not pitch control, EPV or danger, so on those three tabs
+    v2 and v3 are identical: one panel is shown, called v3, and the difference view is v3 − v0 (what fitting changed). On Gain
+    and Integrity all three versions are shown, and the two difference views separate the changes: v2 − v0 is what fitting
+    changed, v3 − v2 is what carries changed. Surfaces are always from the attacking team's point of view.</p>
+    <p><b>Defender attribution</b> (notebook <i>defender_attribution.ipynb</i>), switched on above the pitches, works on the v3
+    panels. For each outfield defender it takes where they were 1 s earlier and the spots they could have reached since
+    (momentum plus their maximum acceleration, about 2 m either way), and finds the spot that would have cut danger most,
+    with everyone else left where they were. Arrows show the three defenders who could have done most; each is labelled with
+    the free runner they could have helped on, which is not always the one they were marking. On held-out matches the
+    defender who could have cut danger most tends to be near where the ball goes next (ρ 0.17), and the attack finds one of
+    the two named runners 36.5% of the time (by chance: 22%). Integrity can't be attributed this way: it belongs to the whole
+    shape.</p>
   </div>
   <div>
     <h2>Caveats</h2>
@@ -101,14 +110,19 @@
         <button data-v="keep" role="radio" title="Chance the player on the ball keeps it carrying it there (v3 only)">P<sub>keep</sub></button>
       </div>
       <div class="seg" id="dangerKind" role="radiogroup" aria-label="Danger score" hidden>
-        <button data-v="ext" role="radio" title="Notebook Section 8f: the two most dangerous free attackers, 3 s ahead (held-out ρ 0.141 with peak EPV over the next four actions)">Extended · top 2, 3 s</button>
-        <button data-v="d8" role="radio" title="Notebook Section 8d: the most dangerous free attacker, 1 s ahead (held-out ρ 0.106 on the same test)">8d · top 1, 1 s</button>
+        <button data-v="ext" role="radio" title="Adds up how dangerous the two attackers the defence has left most free will be in 3 seconds. Spots runs early; a little jumpier from frame to frame. Predicts the next four actions best (notebook Section 8f).">Two free runners · 3 s ahead</button>
+        <button data-v="d8" role="radio" title="How dangerous the single attacker the defence has left most free will be in 1 second. Steadier, but sees less of the move (notebook Section 8d).">One free runner · 1 s ahead</button>
       </div>
       <div class="seg" id="view" role="radiogroup" aria-label="View">
         <button data-v="side" role="radio">Side by side</button>
         <button data-v="single" role="radio">Single</button>
         <button data-v="diff" role="radio" title="What fitting the settings and the value changed">v2 − v0</button>
         <button data-v="diff3" role="radio" title="What adding carries changed">v3 − v2</button>
+      </div>
+      <div class="seg" id="attrib" role="radiogroup" aria-label="Defender attribution">
+        <span class="segLabel">Defender attribution</span>
+        <button data-v="off" role="radio">Off</button>
+        <button data-v="on" role="radio" title="On the v3 pitches: which defenders could have cut the danger most, from where they were 1 s earlier, and which free runner they could have helped on">On</button>
       </div>
       <div class="seg" id="single" role="radiogroup" aria-label="Model in single view">
         <button data-v="v0" role="radio">v0</button>

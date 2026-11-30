@@ -102,3 +102,28 @@ for (const c of cases) {
 }
 
 function ref(c, version) { return c[version]; }
+
+// ---- defender attribution: the viewer's port against the notebook engine (attribution_wip/attr_core.py)
+const attrCases = JSON.parse(readFileSync(new URL('./attribution_fixtures.json', import.meta.url)));
+const stateOf = (players, ball) => ({n: players.length, ids: players.map(r => r.id),
+  x: Float64Array.from(players.map(r => r.x)), y: Float64Array.from(players.map(r => r.y)),
+  vx: Float64Array.from(players.map(r => r.vx)), vy: Float64Array.from(players.map(r => r.vy)),
+  vmax: Float64Array.from(players.map(r => r.vmax)), amax: Float64Array.from(players.map(r => r.amax)),
+  att: Uint8Array.from(players.map(r => r.att ? 1 : 0)), gk: Uint8Array.from(players.map(r => r.gk ? 1 : 0)), ball});
+for (const c of attrCases) {
+  test(`frame ${c.frame}: defender attribution matches the notebook`, () => {
+    const s = stateOf(c.players, c.ball), prev = stateOf(c.prev, c.ball);
+    const out = model.attribution(s, prev);
+    assert.ok(Math.abs(out.D0 - c.D0) < 1e-9, `D3 ${out.D0} vs ${c.D0}`);
+    assert.deepEqual(out.runners.map(r => s.ids[r.i]), c.runners, 'same two named runners');
+    const byId = new Map(out.defenders.map(d => [s.ids[d.i], d]));
+    assert.equal(byId.size, c.defenders.length, 'same defenders with a look-back');
+    for (const ref of c.defenders) {
+      const d = byId.get(ref.id);
+      assert.ok(Math.abs(d.cut - ref.cut) < 1e-9, `defender ${ref.id}: cut ${d.cut} vs ${ref.cut}`);
+      if (ref.cut > 1e-9) assert.ok(Math.hypot(d.bx - ref.bx, d.by - ref.by) < 1e-9, `defender ${ref.id}: best spot`);
+      assert.equal(s.ids[d.helps], ref.helps, `defender ${ref.id}: runner to help on`);
+      assert.equal(d.marks >= 0 ? s.ids[d.marks] : null, ref.marks, `defender ${ref.id}: assigned runner`);
+    }
+  });
+}

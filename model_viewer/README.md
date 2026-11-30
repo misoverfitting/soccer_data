@@ -79,3 +79,21 @@ Create a **new service** from this repository and set its **Root Directory** to 
 `model_viewer/Dockerfile` and `model_viewer/railway.json` (health check `/health`). No variables are needed;
 `TRACKING_REF` (default `main`) chooses the branch or commit tracking is read from. Then generate a domain.
 The existing Pitch Tiles service is unaffected.
+
+
+## v3 on the Pitch control, EPV and Danger tabs; defender attribution
+
+Carries change gain and integrity, not pitch control, EPV or danger, so on those three tabs v2 and v3 are identical: the
+viewer shows two panels (v0 and v3) and one difference view (v3 − v0). Gain and Integrity keep all three versions and both
+difference views. The danger switch reads *Two free runners · 3 s ahead* (Section 8f, the default) and *One free runner ·
+1 s ahead* (Section 8d).
+
+**Defender attribution** (switch above the pitches, `at=on` in the URL) ports the engine of
+`notebooks/defender_attribution.ipynb` (`attribution_wip/attr_core.py`) to `model.attribution(state, state1sEarlier)`.
+For each outfield defender: the spots they could have reached from where they were 1 s earlier (momentum to p₀ + v₀·t,
+then anywhere within ½·a·t², capped by top speed), the one that cuts D₃ most with everyone else in place, and the named
+runner (of D₃'s top two) they could most have helped on. The worker runs it on every v3 frame from 1 s into the clip
+(about 6 ms a frame, against 31 ms for the v3 model). The overlay draws arrows to the best spots for the three
+defenders who could have done most, labelled *defender → runner*, and a note naming the one who could have done most and
+the runner's marker. `scripts/make_attribution_fixtures.py` writes reference values from the notebook engine; the tests
+check every defender's cut, best spot, assigned runner and runner to help on, on four frames.

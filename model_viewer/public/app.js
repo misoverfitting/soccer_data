@@ -23,22 +23,20 @@ const PROTECT_OUT = -1, PROT_BEHIND_M = 5, NO_CARRY = -1;   // same as model.js:
 const TEXT = {
   pc: {v0: ['v0 · literature settings', 'reaction 0.5 s · ground ball 15 m/s · σ 0.45 · lofted 12 m/s'],
        v2: ['v2 · fitted settings', 'reaction 0.10 s · ground ball 17.3 m/s · σ 0.62 · lofted 20 m/s · fitted on 15 matches'],
-       v3: ['v3 · fitted settings', 'same as v2: carries change gain and integrity, not pitch control']},
+       v3: ['v3 · fitted settings', 'reaction 0.10 s · ground ball 17.3 m/s · σ 0.62 · lofted 20 m/s · fitted on 15 matches']},
   epv: {v0: ['v0 · location only', 'SkillCorner EPV smoothed by location'],
         v2: ['v2 · location + defensive context', '× pressure time, nearest defender, defenders goal-side'],
-        v3: ['v3 · location + defensive context', 'same as v2']},
+        v3: ['v3 · location + defensive context', '× pressure time, nearest defender, defenders goal-side']},
   gain: {v0: ['v0 · literature PC × location value', 'passes only: P_succ·V − (1−P_succ)·V_opp − V(ball)'],
          v2: ['v2 · fitted PC × context value', 'passes only: P_succ·V − (1−P_succ)·V_opp − V(ball)'],
          v3: ['v3 · v2 + carries', 'best of passing or carrying there: P·V − (1−P)·V_opp − V(ball)']},
   integ: {v0: ['v0 · literature pitch control', '1 − P_succ from 5 m behind the ball to goal, weighted by V'],
           v2: ['v2 · fitted pitch control', '1 − P_succ from 5 m behind the ball to goal, weighted by V'],
           v3: ['v3 · fitted pitch control + carries', '1 − max(P_succ, P_keep) from 5 m behind the ball to goal, weighted by V']},
-  danger: {v0: ['v0 · literature PC, location value', 'top two free attackers in 3 s: Σ V_loc × (1 − covered)'],
-           v2: ['v2 · fitted PC, context value', 'top two free attackers in 3 s: Σ V × (1 − covered)'],
-           v3: ['v3 · same as v2', 'carries don\'t change danger: it is about who is free, not the ball carrier\'s options']},
-  danger8d: {v0: ['v0 · literature PC, location value', 'most dangerous free attacker in 1 s: V_loc × (1 − covered)'],
-             v2: ['v2 · fitted PC, context value', 'most dangerous free attacker in 1 s: V × (1 − covered)'],
-             v3: ['v3 · same as v2', 'carries don\'t change danger: it is about who is free, not the ball carrier\'s options']},
+  danger: {v0: ['v0 · literature PC, location value', 'the two most dangerous free runners, 3 s ahead: Σ V_loc × (1 − covered)'],
+           v3: ['v3 · fitted PC, context value', 'the two most dangerous free runners, 3 s ahead: Σ V × (1 − covered)']},
+  danger8d: {v0: ['v0 · literature PC, location value', 'the most dangerous free runner, 1 s ahead: V_loc × (1 − covered)'],
+             v3: ['v3 · fitted PC, context value', 'the most dangerous free runner, 1 s ahead: V × (1 − covered)']},
   keep: {v0: ['v0 · passes only', 'no carry model in v0'],
          v2: ['v2 · passes only', 'no carry model in v2'],
          v3: ['v3 · carry model', 'chance the player on the ball keeps it running there · 81% top speed · risk grows with each defender within ~1 s']},
@@ -47,8 +45,8 @@ const models_carry = ver => !!S.models?.carry?.versions.includes(ver);
 const panelText = ver => S.layer === 'pc' && S.pcKind === 'keep' ? TEXT.keep[ver]
   : S.layer === 'danger' && S.dangerKind === 'd8' ? TEXT.danger8d[ver] : TEXT[S.layer][ver];
 // the two danger scores: extended (Section 8f, the default) and the original (Section 8d)
-const DANGER_KINDS = {ext: {ahead: 3, what: 'the two most dangerous attackers left free, 3 s ahead', track: 'sum of the two most dangerous attackers left free, 3 s ahead'},
-                      d8: {ahead: 1, what: 'the most dangerous attacker left free, 1 s ahead', track: 'value of the most dangerous attacker left free, 1 s ahead'}};
+const DANGER_KINDS = {ext: {ahead: 3, what: 'the two most dangerous free runners, 3 s ahead', track: 'the two most dangerous runners the defence has left free, looking 3 s ahead'},
+                      d8: {ahead: 1, what: 'the most dangerous free runner, 1 s ahead', track: 'the most dangerous runner the defence has left free, looking 1 s ahead'}};
 
 // ---------------- state ----------------
 const S = {
@@ -58,10 +56,17 @@ const S = {
   carrier: {v0: [], v2: [], v3: []}, danger: {v0: [], v2: [], v3: []}, clipId: 0,
   i: 0, playing: false, speed: 1, acc: 0, last: 0,
   layer: 'pc', pcKind: 'att', dangerKind: 'ext', view: 'side', single: 'v3', hover: null, panels: [],
+  attrib: 'off', attr: [],   // defender attribution overlay (v3 panels): off / on, and the per-frame results
 };
 const VERS = ['v0', 'v2', 'v3'];
 // the two difference views: what fitting changed, and what carries changed
 const DIFFS = {diff: ['v0', 'v2'], diff3: ['v2', 'v3']};
+// v2 and v3 differ only through carries, which change gain and integrity; on these tabs they give the same picture,
+// so one panel is shown and called v3, and the difference view is v3 − v0
+const SAME_AS_V2 = ['pc', 'epv', 'danger'];
+const sameTab = () => SAME_AS_V2.includes(S.layer);
+const shownVers = () => sameTab() ? ['v0', 'v3'] : VERS;
+const diffPair = view => view === 'diff' && sameTab() ? ['v0', 'v3'] : DIFFS[view];
 const workers = {};
 const N = 105 * 68, NX = 105, NY = 68;
 const TRACKED = ['integ', 'danger'];          // layers with a frame score and a timeline under the player
@@ -87,7 +92,8 @@ async function boot() {
   $('#match').innerHTML = S.matches.map(m => `<option value="${m.id}">${m.date} · ${m.label}${m.test_match ? ' · held-out' : ''}</option>`).join('');
   wireControls();
   const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-  for (const [k, key] of [['l', 'layer'], ['k', 'pcKind'], ['dk', 'dangerKind'], ['v', 'view'], ['o', 'single']]) if (h[k]) S[key] = h[k];
+  for (const [k, key] of [['l', 'layer'], ['k', 'pcKind'], ['dk', 'dangerKind'], ['v', 'view'], ['o', 'single'], ['at', 'attrib']]) if (h[k]) S[key] = h[k];
+  if (!['off', 'on'].includes(S.attrib)) S.attrib = 'off';
   if (!DANGER_KINDS[S.dangerKind]) S.dangerKind = 'ext';
   syncToggles();
   await selectMatch(Number(h.m) || 1925299, h.s ? Number(h.s) : null);
@@ -99,7 +105,7 @@ function wireControls() {
   $$('#filter button').forEach(b => b.onclick = () => { S.filter = b.dataset.f; syncToggles(); renderSeqList(); });
   const seg = (id, key, after) => $$(`#${id} button`).forEach(b => b.onclick = () => {
     S[key] = id === 'speed' ? Number(b.dataset.v) : b.dataset.v; syncToggles(); after?.(); writeHash(); });
-  seg('layer', 'layer', buildPanels); seg('pcKind', 'pcKind', buildPanels); seg('dangerKind', 'dangerKind', buildPanels); seg('view', 'view', buildPanels); seg('single', 'single', buildPanels); seg('speed', 'speed');
+  seg('layer', 'layer', buildPanels); seg('pcKind', 'pcKind', buildPanels); seg('dangerKind', 'dangerKind', buildPanels); seg('view', 'view', buildPanels); seg('single', 'single', buildPanels); seg('speed', 'speed'); seg('attrib', 'attrib', () => { renderLegend(); draw(); });
   $('#play').onclick = togglePlay;
   $('#back').onclick = () => step(-1);
   $('#fwd').onclick = () => step(1);
@@ -121,9 +127,16 @@ function syncToggles() {
   $('#dangerKind').hidden = S.layer !== 'danger';
   $('#single').hidden = S.view !== 'single';
   $('#single button[data-v="i2"]').hidden = S.layer !== 'integ';
+  $('#single button[data-v="v2"]').hidden = sameTab();
+  $('#view button[data-v="diff3"]').hidden = sameTab();
+  const dv = $('#view button[data-v="diff"]');
+  dv.textContent = sameTab() ? 'v3 − v0' : 'v2 − v0';
+  dv.title = sameTab() ? 'What fitting the settings and the value changed (v2 and v3 are the same on this tab)' : 'What fitting the settings and the value changed';
+  const v2row = $('#readout td[data-k="v2-0"]')?.closest('tr'); if (v2row) v2row.hidden = sameTab();
+  set('attrib', S.attrib);
 }
 function writeHash() {
-  const p = new URLSearchParams({m: S.match?.id ?? '', l: S.layer, k: S.pcKind, dk: S.dangerKind, v: S.view, o: S.single});
+  const p = new URLSearchParams({m: S.match?.id ?? '', l: S.layer, k: S.pcKind, dk: S.dangerKind, v: S.view, o: S.single, at: S.attrib});
   if (S.seq) p.set('s', S.seq.start);
   history.replaceState(null, '', '#' + p);
 }
@@ -216,6 +229,7 @@ function setAttack(teamId) {
   S.vBall = Object.fromEntries(VERS.map(v => [v, []]));
   S.integ = Object.fromEntries(VERS.map(v => [v, new Array(c.frames.length).fill(null)]));
   S.integ2 = new Array(c.frames.length).fill(null);
+  S.attr = new Array(c.frames.length).fill(null);
   S.carrier = Object.fromEntries(VERS.map(v => [v, []]));
   S.danger = Object.fromEntries(VERS.map(v => [v, new Array(c.frames.length).fill(null)]));
   for (const v of VERS) {
@@ -266,7 +280,7 @@ function onResult(e) {
   S.res[m.version][m.i] = m.q || 'empty';
   S.vBall[m.version][m.i] = m.vBall;
   S.integ[m.version][m.i] = Number.isFinite(m.integrity) ? m.integrity : null;
-  if (m.version === 'v3') S.integ2[m.i] = Number.isFinite(m.integrity2) ? m.integrity2 : null;
+  if (m.version === 'v3') { S.integ2[m.i] = Number.isFinite(m.integrity2) ? m.integrity2 : null; S.attr[m.i] = m.attrib ?? null; }
   S.carrier[m.version][m.i] = m.carrier ?? -1;
   S.danger[m.version][m.i] = m.danger;
   if (m.i === S.i) draw();
@@ -281,7 +295,7 @@ function progress() {
 }
 
 // ---------------- playback ----------------
-const needed = () => S.view === 'single' ? [S.single === 'i2' ? 'v3' : S.single] : DIFFS[S.view] || VERS;
+const needed = () => S.view === 'single' ? [S.single === 'i2' ? 'v3' : S.single] : diffPair(S.view) || shownVers();
 const ready = i => needed().every(v => S.res[v][i] !== undefined);
 function togglePlay() { S.playing ? stop() : play(); }
 function play() {
@@ -340,9 +354,12 @@ function buildPanels() {
   syncToggles();
   if (![...VERS, 'i2'].includes(S.single)) S.single = 'v3';
   if (!['side', 'single', ...Object.keys(DIFFS)].includes(S.view)) S.view = 'side';
-  const specs = S.view === 'side' ? [...VERS.map(ver => ({ver})), ...(S.layer === 'integ' ? [{ver: 'v3', integrity2: true}] : [])]
+  if (sameTab() && S.view === 'diff3') S.view = 'diff';
+  if (sameTab() && S.single === 'v2') S.single = 'v3';
+  syncToggles();
+  const specs = S.view === 'side' ? [...shownVers().map(ver => ({ver})), ...(S.layer === 'integ' ? [{ver: 'v3', integrity2: true}] : [])]
     : S.view === 'single' ? [S.layer === 'integ' && S.single === 'i2' ? {ver: 'v3', integrity2: true} : {ver: S.single === 'i2' ? 'v3' : S.single}]
-    : [{diff: true, a: DIFFS[S.view][0], b: DIFFS[S.view][1]}];
+    : [{diff: true, a: diffPair(S.view)[0], b: diffPair(S.view)[1]}];
   $('#pitches').className = 'pitches' + (specs.length === 1 ? ' one' : specs.length === 3 ? ' three' : specs.length === 4 ? ' four' : '');
   $('#pitches').innerHTML = specs.map((s, j) => {
     const [title, sub] = s.integrity2 ? ['Integrity: two actions (v3)', 'Best immediate pass or carry, followed by one projected action'] : s.diff ? [`${s.b} − ${s.a}`, `orange: ${s.b} higher · purple: ${s.b} lower · ${s.a === 'v0' ? 'what fitting changed' : 'what carries changed'}`]
@@ -419,6 +436,7 @@ function draw() {
     drawPlayers(ctx, p, fr);
     if (!p.diff) drawCarrier(ctx, p, fr);
     if (S.layer === 'danger' && !p.diff) drawDanger(ctx, p, fr, 'over');
+    if (S.attrib === 'on' && !p.diff && !p.integrity2 && p.ver === 'v3') drawAttribution(ctx, p, fr);
     if (S.hover) crosshair(ctx, p);
     if (get && !p.diff && S.layer === 'pc' && S.pcKind === 'keep' && !models_carry(p.ver)) {
       ctx.fillStyle = 'rgba(29,31,34,.75)'; ctx.font = `600 ${Math.max(12, 2.6 * p.scale)}px system-ui`; ctx.textAlign = 'center';
@@ -468,10 +486,54 @@ function drawDanger(ctx, p, fr, pass) {
       const name = S.roster.get(a.id)?.name?.split(' ').slice(-1)[0] ?? '';
       ctx.font = `600 ${Math.max(11, s * 2.1)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
       const ty = y2 - rOf(a.c) - s * 0.9, label = `${name} ${a.c.toFixed(3)}`;
-      ctx.lineWidth = Math.max(2, s * 0.5); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(label, x2, ty);
-      ctx.fillStyle = `rgb(${DANGER_RGB})`; ctx.fillText(label, x2, ty); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      const tx = clampX(ctx, label, x2);
+      ctx.lineWidth = Math.max(2, s * 0.5); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(label, tx, ty);
+      ctx.fillStyle = `rgb(${DANGER_RGB})`; ctx.fillText(label, tx, ty); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
   }
+}
+// centre a label at x but keep it on the canvas
+const clampX = (ctx, text, x) => { const h = ctx.measureText(text).width / 2, W = ctx.canvas.width; return Math.min(Math.max(x, h + 4), W - h - 4); };
+// defender attribution (v3): the two named runners, and for the defenders who could have cut danger most, an arrow to
+// the best spot they could have reached from where they were 1 s earlier, labelled with the runner they could help on
+const ATTR_RGB = '8,48,107', SHOW_DEFENDERS = 3;
+function drawAttribution(ctx, p, fr) {
+  const a = S.attr[S.i], s = p.scale, sgn = S.clip.flip ? -1 : 1, pos = new Map(fr.pl.map(q => [q[0], q]));
+  const last = id => S.roster.get(id)?.name?.split(' ').slice(-1)[0] ?? '?';
+  const box = lines => {                                     // a note in the top-left corner of the pitch
+    ctx.font = `600 ${Math.max(11, s * 1.9)}px system-ui`; ctx.textBaseline = 'top';
+    const w = Math.max(...lines.map(t => ctx.measureText(t).width)) + s * 2, lh = Math.max(13, s * 2.5);
+    ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.fillRect(s * 1.2, s * 1.2, w, lh * lines.length + s);
+    ctx.fillStyle = `rgb(${ATTR_RGB})`; lines.forEach((t, k) => ctx.fillText(t, s * 2.2, s * 1.7 + k * lh)); ctx.textBaseline = 'alphabetic';
+  };
+  if (!a) { box([S.i < 10 ? 'Attribution starts 1 s into the clip' : 'Attribution: computing…']); return; }
+  if (S.layer !== 'danger') for (const r of a.runners) {     // the Danger layer already rings the runners
+    const [x, y] = toPx(p, r.x * sgn, r.y * sgn), at = pos.get(r.id);
+    if (at) { ctx.strokeStyle = `rgba(${DANGER_RGB},.7)`; ctx.lineWidth = Math.max(1, s * 0.2); ctx.setLineDash([s * 0.6, s * 0.5]);
+              ctx.beginPath(); ctx.moveTo(...toPx(p, at[1], at[2])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.beginPath(); ctx.arc(x, y, s * 1.6, 0, 2 * Math.PI); ctx.lineWidth = Math.max(2, s * 0.3); ctx.strokeStyle = `rgb(${DANGER_RGB})`; ctx.stroke();
+  }
+  const top = a.defenders.filter(d => d.cut > 1e-4).slice(0, SHOW_DEFENDERS), big = top[0]?.cut || 1;
+  for (const d of top) {
+    const at = pos.get(d.id); if (!at) continue;
+    const [x1, y1] = toPx(p, at[1], at[2]), [x2, y2] = toPx(p, d.bx * sgn, d.by * sgn), lw = Math.max(1.5, s * (0.25 + 0.55 * d.cut / big));
+    const ang = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(6, s * 1.1);
+    ctx.strokeStyle = ctx.fillStyle = `rgb(${ATTR_RGB})`; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45)); ctx.closePath(); ctx.fill();
+    ctx.font = `600 ${Math.max(10, s * 1.7)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const label = `${last(d.id)} → ${last(d.helps)}`, ty = y1 + Math.max(8, s * 1.5);
+    const tx = clampX(ctx, label, x1);
+    ctx.lineWidth = Math.max(2, s * 0.45); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(label, tx, ty);
+    ctx.fillText(label, tx, ty); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  }
+  const b = top[0];
+  if (b) {
+    const marker = a.runners.find(r => r.id === b.helps)?.marker;
+    box([`Could have done most: ${S.roster.get(b.id)?.name ?? '?'} (D −${b.cut.toFixed(3)})`,
+         `by helping on ${S.roster.get(b.helps)?.name ?? '?'}${marker != null && marker !== b.id ? `, marked by ${last(marker)}` : ''}`]);
+  } else box(['No defender could have cut the danger here']);
 }
 // integrity zone: from 5 m behind the ball (in the attacking direction) to the goal line
 function drawZone(ctx, p, fr) {
@@ -487,11 +549,11 @@ function drawTrack() {
   if (box.hidden) return;
   const isD = S.layer === 'danger';
   $('#itrackI2Key').hidden = isD;
-  $('#itrackTitle').innerHTML = isD ? `<b>Danger D over the clip</b> · ${DANGER_KINDS[S.dangerKind].track} (v3 = v2)`
+  $('#itrackTitle').innerHTML = isD ? `<b>Danger D over the clip</b> · ${DANGER_KINDS[S.dangerKind].track}`
     : '<b>Integrity I and I2 over the clip</b> · 1 = every valuable pass (v3: or carry) towards goal denied';
   const series = Object.fromEntries(VERS.map(v => [v, isD ? S.danger[v].map((_, i) => Dof(v, i)) : S.integ[v]]));
   if (!isD) series.i2 = S.integ2;
-  const lineKeys = isD ? VERS : [...VERS, 'i2'];
+  const lineKeys = isD ? shownVers() : [...VERS, 'i2'];
   const yMax = isD ? Math.max(0.12, ...VERS.flatMap(v => series[v].filter(x => x != null))) : 1;
   const c = $('#itrackCanvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
   const W = Math.round((c.clientWidth || 600) * dpr), H = Math.round(90 * dpr);
@@ -638,6 +700,7 @@ function renderLegend() {
     ${S.layer === 'danger' ? `<span class="key"><span class="dot" style="background:rgba(215,48,39,.45)"></span>where each attacker will be in ${DANGER_KINDS[S.dangerKind].ahead} s, sized by V × (1 − covered) · red ${S.dangerKind === 'ext' ? 'rings = the two most dangerous free attackers (their shares add up to D)' : 'ring = the most dangerous free attacker (= D)'} · blue dots = the defender assigned to ${S.dangerKind === 'ext' ? 'each' : 'them'} · backdrop = EPV, faded</span>` : ''}
     ${S.layer === 'integ' ? `<span class="key">grey = outside the zone · dashed line = zone starts 5 m behind the ball · faint = space worth little, counts less in I</span>` : ''}
     ${S.layer !== 'epv' && S.layer !== 'danger' ? `<span class="key"><span class="dot" style="background:none;box-shadow:inset 0 0 0 2px #f2b705"></span>on the ball: the player whose carries v3 values</span>` : ''}
+    ${S.attrib === 'on' ? `<span class="key"><span class="dot" style="background:rgb(8,48,107)"></span>attribution (v3 panels): arrows = the best spot each defender could have reached from where they were 1 s earlier, for the ${SHOW_DEFENDERS} who could have cut danger most (thicker = more) · label = defender → the free runner they could have helped on</span>` : ''}
     <span class="key">dashed ring = position estimated off camera · line = run over the next second</span>`;
   $('#lg').replaceWith(c);
 }

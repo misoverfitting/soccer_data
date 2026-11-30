@@ -494,46 +494,55 @@ function drawDanger(ctx, p, fr, pass) {
 }
 // centre a label at x but keep it on the canvas
 const clampX = (ctx, text, x) => { const h = ctx.measureText(text).width / 2, W = ctx.canvas.width; return Math.min(Math.max(x, h + 4), W - h - 4); };
-// defender attribution (v3): the two named runners, and for the defenders who could have cut danger most, an arrow to
-// the best spot they could have reached from where they were 1 s earlier, labelled with the runner they could help on
-const ATTR_RGB = '8,48,107', SHOW_DEFENDERS = 3;
+// defender attribution (v3): the defender who could have cut danger most gets a green ring, and a dark-green arrow to
+// the free runner they should have helped on (that runner gets a red ring). Nothing else is drawn, to keep it readable.
+const ATTR_GREEN = '#2e9e44', ATTR_DARK = '#14532d';
 function drawAttribution(ctx, p, fr) {
-  const a = S.attr[S.i], s = p.scale, sgn = S.clip.flip ? -1 : 1, pos = new Map(fr.pl.map(q => [q[0], q]));
+  const a = S.attr[S.i], s = p.scale, pos = new Map(fr.pl.map(q => [q[0], q]));
   const last = id => S.roster.get(id)?.name?.split(' ').slice(-1)[0] ?? '?';
   const box = lines => {                                     // a note in the top-left corner of the pitch
     ctx.font = `600 ${Math.max(11, s * 1.9)}px system-ui`; ctx.textBaseline = 'top';
     const w = Math.max(...lines.map(t => ctx.measureText(t).width)) + s * 2, lh = Math.max(13, s * 2.5);
-    ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.fillRect(s * 1.2, s * 1.2, w, lh * lines.length + s);
-    ctx.fillStyle = `rgb(${ATTR_RGB})`; lines.forEach((t, k) => ctx.fillText(t, s * 2.2, s * 1.7 + k * lh)); ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(s * 1.2, s * 1.2, w, lh * lines.length + s);
+    ctx.fillStyle = ATTR_DARK; lines.forEach((t, k) => ctx.fillText(t, s * 2.2, s * 1.7 + k * lh)); ctx.textBaseline = 'alphabetic';
   };
   if (!a) { box([S.i < 10 ? 'Attribution starts 1 s into the clip' : 'Attribution: computing…']); return; }
-  if (S.layer !== 'danger') for (const r of a.runners) {     // the Danger layer already rings the runners
-    const [x, y] = toPx(p, r.x * sgn, r.y * sgn), at = pos.get(r.id);
-    if (at) { ctx.strokeStyle = `rgba(${DANGER_RGB},.7)`; ctx.lineWidth = Math.max(1, s * 0.2); ctx.setLineDash([s * 0.6, s * 0.5]);
-              ctx.beginPath(); ctx.moveTo(...toPx(p, at[1], at[2])); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]); }
-    ctx.beginPath(); ctx.arc(x, y, s * 1.6, 0, 2 * Math.PI); ctx.lineWidth = Math.max(2, s * 0.3); ctx.strokeStyle = `rgb(${DANGER_RGB})`; ctx.stroke();
+  const b = a.defenders.find(d => d.cut > 1e-4);
+  if (!b) { box(['No defender could have cut the danger here']); return; }
+  const at = pos.get(b.id), to = pos.get(b.helps);
+  const R = s * 1.9;                                          // ring radius, a little outside the player dot
+  if (to) {                                                   // the runner they should have helped on
+    const [rx, ry] = toPx(p, to[1], to[2]);
+    ctx.beginPath(); ctx.arc(rx, ry, R, 0, 2 * Math.PI); ctx.lineWidth = Math.max(2, s * 0.35); ctx.strokeStyle = `rgb(${DANGER_RGB})`; ctx.stroke();
   }
-  const top = a.defenders.filter(d => d.cut > 1e-4).slice(0, SHOW_DEFENDERS), big = top[0]?.cut || 1;
-  for (const d of top) {
-    const at = pos.get(d.id); if (!at) continue;
-    const [x1, y1] = toPx(p, at[1], at[2]), [x2, y2] = toPx(p, d.bx * sgn, d.by * sgn), lw = Math.max(1.5, s * (0.25 + 0.55 * d.cut / big));
-    const ang = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(6, s * 1.1);
-    ctx.strokeStyle = ctx.fillStyle = `rgb(${ATTR_RGB})`; ctx.lineWidth = lw;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45));
-    ctx.lineTo(x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45)); ctx.closePath(); ctx.fill();
-    ctx.font = `600 ${Math.max(10, s * 1.7)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    const label = `${last(d.id)} → ${last(d.helps)}`, ty = y1 + Math.max(8, s * 1.5);
-    const tx = clampX(ctx, label, x1);
-    ctx.lineWidth = Math.max(2, s * 0.45); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(label, tx, ty);
-    ctx.fillText(label, tx, ty); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  if (at) {
+    const [x1, y1] = toPx(p, at[1], at[2]);
+    if (to) {                                                 // dark-green arrow, ring edge to ring edge
+      const [x2r, y2r] = toPx(p, to[1], to[2]), ang = Math.atan2(y2r - y1, x2r - x1), len = Math.hypot(x2r - x1, y2r - y1);
+      if (len > 2 * R + 4) {
+        const xs = x1 + R * Math.cos(ang), ys = y1 + R * Math.sin(ang), x2 = x2r - R * Math.cos(ang), y2 = y2r - R * Math.sin(ang);
+        const hl = Math.max(9, s * 1.6), lw = Math.max(2.5, s * 0.55);
+        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = lw + 3;      // white halo so it reads on any layer
+        ctx.beginPath(); ctx.moveTo(xs, ys); ctx.lineTo(x2 - hl * 0.6 * Math.cos(ang), y2 - hl * 0.6 * Math.sin(ang)); ctx.stroke();
+        ctx.strokeStyle = ctx.fillStyle = ATTR_DARK; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(xs, ys); ctx.lineTo(x2 - hl * 0.6 * Math.cos(ang), y2 - hl * 0.6 * Math.sin(ang)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45));
+        ctx.lineTo(x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45)); ctx.closePath();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke(); ctx.fill();
+      }
+    }
+    ctx.beginPath(); ctx.arc(x1, y1, R, 0, 2 * Math.PI);      // green ring on the defender
+    ctx.fillStyle = 'rgba(46,158,68,.25)'; ctx.fill();
+    ctx.lineWidth = Math.max(3, s * 0.5); ctx.strokeStyle = ATTR_GREEN; ctx.stroke();
+    ctx.font = `700 ${Math.max(11, s * 1.8)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const label = last(b.id), tx = clampX(ctx, label, x1), ty = y1 + R + 3;
+    ctx.lineWidth = Math.max(3, s * 0.5); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.strokeText(label, tx, ty);
+    ctx.fillStyle = ATTR_DARK; ctx.fillText(label, tx, ty); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
-  const b = top[0];
-  if (b) {
-    const marker = a.runners.find(r => r.id === b.helps)?.marker;
-    box([`Could have done most: ${S.roster.get(b.id)?.name ?? '?'} (D −${b.cut.toFixed(3)})`,
-         `by helping on ${S.roster.get(b.helps)?.name ?? '?'}${marker != null && marker !== b.id ? `, marked by ${last(marker)}` : ''}`]);
-  } else box(['No defender could have cut the danger here']);
+  const marker = a.runners.find(r => r.id === b.helps)?.marker;
+  box([`Could have done most: ${S.roster.get(b.id)?.name ?? '?'}`,
+       `should have helped on ${S.roster.get(b.helps)?.name ?? '?'}${marker != null && marker !== b.id ? ` (marked by ${last(marker)})` : ''}`,
+       `danger cut if they had: −${b.cut.toFixed(3)}`]);
 }
 // integrity zone: from 5 m behind the ball (in the attacking direction) to the goal line
 function drawZone(ctx, p, fr) {
@@ -700,7 +709,7 @@ function renderLegend() {
     ${S.layer === 'danger' ? `<span class="key"><span class="dot" style="background:rgba(215,48,39,.45)"></span>where each attacker will be in ${DANGER_KINDS[S.dangerKind].ahead} s, sized by V × (1 − covered) · red ${S.dangerKind === 'ext' ? 'rings = the two most dangerous free attackers (their shares add up to D)' : 'ring = the most dangerous free attacker (= D)'} · blue dots = the defender assigned to ${S.dangerKind === 'ext' ? 'each' : 'them'} · backdrop = EPV, faded</span>` : ''}
     ${S.layer === 'integ' ? `<span class="key">grey = outside the zone · dashed line = zone starts 5 m behind the ball · faint = space worth little, counts less in I</span>` : ''}
     ${S.layer !== 'epv' && S.layer !== 'danger' ? `<span class="key"><span class="dot" style="background:none;box-shadow:inset 0 0 0 2px #f2b705"></span>on the ball: the player whose carries v3 values</span>` : ''}
-    ${S.attrib === 'on' ? `<span class="key"><span class="dot" style="background:rgb(8,48,107)"></span>attribution (v3 panels): arrows = the best spot each defender could have reached from where they were 1 s earlier, for the ${SHOW_DEFENDERS} who could have cut danger most (thicker = more) · label = defender → the free runner they could have helped on</span>` : ''}
+    ${S.attrib === 'on' ? `<span class="key"><span class="dot" style="background:transparent;border:2px solid ${ATTR_GREEN}"></span>attribution (v3 panels): green ring = the defender who could have cut danger most by moving to the best spot they could reach from 1 s earlier · dark-green arrow → the free runner (red ring) they should have helped on</span>` : ''}
     <span class="key">dashed ring = position estimated off camera · line = run over the next second</span>`;
   $('#lg').replaceWith(c);
 }

@@ -93,7 +93,7 @@ difference views. The danger switch reads *Two free runners · 3 s ahead* (Secti
 For each outfield defender: the spots they could have reached from where they were 1 s earlier (momentum to p₀ + v₀·t,
 then anywhere within ½·a·t², capped by top speed), the one that cuts D₃ most with everyone else in place, and the named
 runner (of D₃'s top two) they could most have helped on. The worker runs it on every v3 frame from 1 s into the clip
-(about 6 ms a frame, against 31 ms for the v3 model). The overlay draws arrows to the best spots for the three
-defenders who could have done most, labelled *defender → runner*, and a note naming the one who could have done most and
-the runner's marker. `scripts/make_attribution_fixtures.py` writes reference values from the notebook engine; the tests
+(about 6 ms a frame, against 31 ms for the v3 model). The overlay rings the defender who could have done most in
+green, draws a dark-green arrow from them to the runner they should have helped on (ringed red), and adds a note naming
+both, the runner's marker and the danger cut. `scripts/make_attribution_fixtures.py` writes reference values from the notebook engine; the tests
 check every defender's cut, best spot, assigned runner and runner to help on, on four frames.

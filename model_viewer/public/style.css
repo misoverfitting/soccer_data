@@ -59,6 +59,7 @@ select, input { background: var(--surface); border: 1px solid var(--line); borde
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 2px; }
 .seg button { border: 0; background: transparent; }
 .seg button[aria-checked="true"] { background: var(--ink); color: var(--bg); }
+.seg .segLabel { align-self: center; padding: 0 6px 0 9px; font-size: 12.5px; color: var(--muted); }
 .seg[hidden] { display: none; }
 
 .headline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; min-height: 22px; }

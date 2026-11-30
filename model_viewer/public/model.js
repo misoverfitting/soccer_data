@@ -261,6 +261,82 @@ export function createModel(models) {
   }
 
   /**
+   * Defender attribution (notebook defender_attribution.ipynb, attribution_wip/attr_core.py): for each outfield
+   * defender, the spots they could have reached from where they were 1 s earlier (momentum carries them to p0 + v0·t;
+   * maximum acceleration lets them end up within ½·a·t² of that, never further than top speed × t from p0), and what
+   * moving them there does to D3 (the two most dangerous free attackers, 3 s ahead). Everyone else stays put; the moved
+   * defender keeps their velocity and facing; context value at the attackers' cells is recomputed for the new position.
+   * prev: the state 1 s earlier (same attacking frame). v3 settings.
+   * Returns {D0, runners: [{i, x, y, c, marker}], defenders: [{i, cut, bx, by, helps, marks}]} with state indices,
+   * defenders sorted by cut (largest first); helps = the named runner (of the top two) they could most help on.
+   */
+  function attribution(s, prev, lookback = 1.0) {
+    const set = models.settings.v3, f = facing(s);
+    const gk = s.gk || new Uint8Array(s.n);
+    const atts = [], defs = [], allDef = [];
+    for (let i = 0; i < s.n; i++) { if (s.att[i]) { if (!gk[i]) atts.push(i); } else { allDef.push(i); if (!gk[i]) defs.push(i); } }
+    if (atts.length < 2 || !defs.length) return null;
+    let near = atts[0], nd = Infinity;
+    for (const i of atts) { const d = Math.hypot(s.x[i] - s.ball[0], s.y[i] - s.ball[1]); if (d < nd) { nd = d; near = i; } }
+    const tg = atts.filter(i => i !== near);
+    const ax = tg.map(i => clip(s.x[i] + 3 * s.vx[i], -HALF_L + 0.5, HALF_L - 0.5)), ay = tg.map(i => clip(s.y[i] + 3 * s.vy[i], -HALF_W + 0.5, HALF_W - 0.5));
+    const kc = tg.map((_, a) => lookup(ax[a], ay[a]));
+    const tBall = tg.map((_, a) => Math.hypot(ax[a] - s.ball[0], ay[a] - s.ball[1]) / set.V_BALL);
+    const K = Math.PI / (Math.sqrt(3) * set.SIGMA);
+    const xs = Float64Array.from(s.x), ys = Float64Array.from(s.y), s2 = {...s, x: xs, y: ys};
+    // arrival of every defender at the attackers' spots and cells; one row is redone when a defender moves
+    const Tp = allDef.map(d => tg.map((_, a) => arrive(s2, d, f, set, ax[a], ay[a])));
+    const Tc = allDef.map(d => tg.map((_, a) => arrive(s2, d, f, set, CX[kc[a]], CY[kc[a]])));
+    const rowOf = new Map(allDef.map((d, r) => [d, r])), outRows = defs.map(d => rowOf.get(d));
+    function contribs() {
+      const T = outRows.map(r => Tp[r]), defOf = new Int32Array(tg.length).fill(-1);
+      if (defs.length <= tg.length) assign(T, defs.length, tg.length).forEach((a, d) => { if (a >= 0) defOf[a] = d; });
+      else assign(tg.map((_, a) => defs.map((_, d) => T[d][a])), tg.length, defs.length).forEach((d, a) => { defOf[a] = d; });
+      return {c: tg.map((_, a) => {
+        let cov = 0; const d = defOf[a];
+        if (d >= 0) {
+          const di = defs[d], goalSide = (HALF_L - ax[a]) * (xs[di] - ax[a]) + (0 - ay[a]) * (ys[di] - ay[a]) > 0;
+          cov = sig(K * (tBall[a] + T_CONTROL - T[d][a])) * (goalSide ? 1 : 0.5);
+        }
+        let pt = Infinity; for (let r = 0; r < allDef.length; r++) pt = Math.min(pt, Tc[r][a]);
+        return contextValueAt(s2, CX[kc[a]], CY[kc[a]], pt, V_LOC[kc[a]]) * (1 - cov);
+      }), defOf};
+    }
+    const top2 = c => { let a = -Infinity, b = -Infinity; for (const v of c) { if (v > a) { b = a; a = v; } else if (v > b) b = v; } return a + (b > -Infinity ? b : 0); };
+    const base = contribs(), c0 = base.c, D0 = top2(c0);
+    const order = c0.map((_, k) => k).sort((p, q) => c0[q] - c0[p]), R = order.slice(0, 2);
+    const runners = R.map(a => ({i: tg[a], x: ax[a], y: ay[a], c: c0[a], marker: base.defOf[a] >= 0 ? defs[base.defOf[a]] : -1}));
+    const prevIdx = new Map(); for (let j = 0; j < prev.n; j++) prevIdx.set(prev.ids[j], j);
+    const out = [];
+    for (const d of defs) {
+      const j = prevIdx.get(s.ids[d]); if (j === undefined) continue;
+      const amax = s.amax[d] * set.ACC_SCALE, vmax = s.vmax[d];
+      const p0x = prev.x[j], p0y = prev.y[j], cx = p0x + prev.vx[j] * lookback, cy = p0y + prev.vy[j] * lookback;
+      const r = 0.5 * amax * lookback * lookback, step = Math.max(2 * r / 5, 0.1);
+      const cand = [[s.x[d], s.y[d]]], n = Math.ceil((2 * r + 1e-9) / step);
+      for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
+        const ox = -r + gx * step, oy = -r + gy * step, px = cx + ox, py = cy + oy;
+        if (Math.hypot(ox, oy) <= r && Math.hypot(px - p0x, py - p0y) <= vmax * lookback && Math.abs(px) <= HALF_L - 0.5 && Math.abs(py) <= HALF_W - 0.5) cand.push([px, py]);
+      }
+      const row = rowOf.get(d), keepP = Tp[row], keepC = Tc[row];
+      let best = 0, bestTot = Infinity; const red = R.map(() => 0);
+      cand.forEach(([px, py], k) => {
+        xs[d] = px; ys[d] = py;
+        Tp[row] = tg.map((_, a) => arrive(s2, d, f, set, ax[a], ay[a])); Tc[row] = tg.map((_, a) => arrive(s2, d, f, set, CX[kc[a]], CY[kc[a]]));
+        const c = contribs().c, tot = top2(c);
+        if (tot < bestTot) { bestTot = tot; best = k; }
+        R.forEach((a, q) => { red[q] = Math.max(red[q], c0[a] - c[a]); });
+      });
+      xs[d] = s.x[d]; ys[d] = s.y[d]; Tp[row] = keepP; Tc[row] = keepC;
+      const mk = base.defOf.indexOf(defs.indexOf(d));
+      out.push({i: d, cut: Math.max(0, D0 - bestTot), bx: cand[best][0], by: cand[best][1],
+                helps: tg[R[red[1] > red[0] ? 1 : 0]], marks: mk >= 0 ? tg[mk] : -1});
+    }
+    out.sort((p, q) => q.cut - p.cut);
+    return {D0, runners, defenders: out};
+  }
+
+  /**
    * Compute one model version for one frame.
    * s: {n, x, y, vx, vy, vmax, amax, att, ball:[x, y], carrier?} in the attacking frame; carrier = index of the player
    *    in possession, or −1/undefined to use the attacker within 1.5 m of the ball.
@@ -384,5 +460,5 @@ export function createModel(models) {
     return {protect, integrity: num / den};
   }
 
-  return {compute, integrityTwoActions, grid: models.grid, N, cellX: CX, cellY: CY, lookup, V_LOC, carriesOn};
+  return {compute, integrityTwoActions, attribution, grid: models.grid, N, cellX: CX, cellY: CY, lookup, V_LOC, carriesOn};
 }

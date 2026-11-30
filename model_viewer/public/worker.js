@@ -40,7 +40,14 @@ function step() {
       list: list.map(a => ({id: s.ids[a.i], x: a.x, y: a.y, c: a.contrib, def: a.def >= 0 ? s.ids[a.def] : null}))} : null;
     const danger = {ext: pack(out.dangerExt, out.dangerExtWho, out.dangerExtList),
                     d8: pack(out.danger, out.dangerWho >= 0 ? [out.dangerWho] : [], out.dangerList)};
-    self.postMessage({clipId, version, i, q, vBall: out.vBall, integrity: out.integrity, integrity2, danger, carrier: out.carrier}, [q.buffer]);
+    // defender attribution (v3): who could have cut D3 most from where they were 1 s (10 frames) earlier, and on which runner
+    let attrib = null;
+    if (version === 'v3' && i >= 10 && states[i - 10]) {
+      const a = model.attribution(s, states[i - 10]);
+      if (a) attrib = {D0: a.D0, runners: a.runners.map(r => ({id: s.ids[r.i], x: r.x, y: r.y, c: r.c, marker: r.marker >= 0 ? s.ids[r.marker] : null})),
+                       defenders: a.defenders.map(d => ({id: s.ids[d.i], cut: d.cut, bx: d.bx, by: d.by, helps: s.ids[d.helps], marks: d.marks >= 0 ? s.ids[d.marks] : null}))};
+    }
+    self.postMessage({clipId, version, i, q, vBall: out.vBall, integrity: out.integrity, integrity2, danger, attrib, carrier: out.carrier}, [q.buffer]);
   }
   schedule();
 }

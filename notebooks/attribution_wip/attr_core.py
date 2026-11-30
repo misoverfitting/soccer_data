@@ -203,3 +203,25 @@ class FastDanger:
         v = self._ctx(xy[self.all_def], T_cc[self.all_def])
         srt = np.sort(v * (1 - cov))[::-1]
         return float(srt[:2].sum())
+
+def _fd_contribs(self, d=None, pos=None, joint=None):
+    """Per-runner V × (1 − covered) at 3 s, for defender d at pos (or several: joint = [(d, pos), ...])."""
+    xy = self.xy.copy(); T_pts = self.T_pts.copy(); T_cc = self.T_cc.copy()
+    moves = joint if joint is not None else ([(d, pos)] if d is not None else [])
+    for dd, pp_ in moves:
+        xy[dd] = pp_
+        one = lambda tg: _arrive_np(xy[[dd]], self.vel[[dd]], self.vmax[[dd]], self.amax[[dd]], self.m.f[[dd]], tg)[0]
+        T_pts[dd] = one(self.pts); T_cc[dd] = one(self.cc)
+    od = self.out_def; T_da = T_pts[od]; r_, c_ = _lsa(T_da)
+    gs = ((np.array([HALF_L, 0.0]) - self.pts[c_]) * (xy[od][r_] - self.pts[c_])).sum(1) > 0
+    cov = np.zeros(len(self.pts)); cov[c_] = sig(K_LOGIT * (self.tb[c_] + T_CONTROL - T_da[r_, c_])) * np.where(gs, 1.0, 0.5)
+    assigned = np.full(len(self.pts), -1); assigned[c_] = od[r_]
+    return self._ctx(xy[self.all_def], T_cc[self.all_def]) * (1 - cov), assigned
+FastDanger.contribs = _fd_contribs
+_fd_init = FastDanger.__init__
+def _fd_init2(self, m):
+    _fd_init(self, m)
+    st = m.st; att = st[st.attacking & ~st.gk]; ai = att.index.to_numpy()
+    near = ai[int(np.argmin(np.linalg.norm(att[["x", "y"]].to_numpy() - m.ball, axis=1)))]
+    self.tg_ids = st.player_id.to_numpy()[[i for i in ai if i != near]]
+FastDanger.__init__ = _fd_init2

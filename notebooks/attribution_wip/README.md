@@ -1,8 +1,14 @@
 # Attribution (work in progress)
 
+**Start with `notebooks/defender_attribution.ipynb`**: it reads the results saved here and walks through the analysis,
+charts and conclusions in a few minutes. This folder holds the code that produced those results.
+
 Exploratory code and results for attributing integrity and danger (D₃) to individual defenders; not yet in
 `defensive_shape_integrity.ipynb`. Findings are written up in the project doc ("Version 6 work").
 
+- `load_model.py` — loads the integrity notebook's models into a namespace `g` (run from `notebooks/`).
+- `data/` — inputs the notebook needs: ball positions 1 s / 2 s later (`extras.csv`), regain outcomes (`recov.csv`),
+  player names, goal tags, and the 0.5 s / 1.5 s look-back samples.
 - `attr_core.py` — the engine, exec'd into the notebook's namespace (Sections 1–8f): `Moment` recomputes v3 integrity
   with one defender moved (cached everyone-else terms; matches a full recompute exactly), `FastDanger` does the same
   for D₃, `reachable_spots` gives the momentum disc (½·a·t² around p₀ + v₀·t, capped by top speed), and

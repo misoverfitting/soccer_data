@@ -26,10 +26,11 @@ for m_, gm in GT.groupby("match"):
             dd = D[(D.match == m_) & (D.event_id == r.event_id)]
             if not len(dd): continue
             t = dd.loc[dd.missed_D.idxmax()]
-            out.append({"match": m_, "goal_minute": gl["minute"], "goal_frame": F, "frame": r.frame, "s_before": round((F - r.frame) / 10, 1),
+            trk = r.R1 if t.red_R1 >= t.red_R2 else r.R2        # of the two named runners, the one this defender could help with most
+            out.append({"match": m_, "event_id": r.event_id, "goal_minute": gl["minute"], "goal_frame": F, "frame": r.frame, "s_before": round((F - r.frame) / 10, 1),
                         "on_ball": r.carrier, "D3": round(r.D0, 3), "top_runner": nm(r.R1), "runner_2": nm(r.R2), "next_receiver": nm(r.next_pid),
-                        "most_blamed": nm(t.player_id), "could_cut": round(t.missed_D, 3), "should_track": nm(t.best_runner),
+                        "most_blamed": nm(t.player_id), "could_cut": round(t.missed_D, 3), "should_track": nm(trk),
                         "assigned_to_top_runner": nm(r.R1_def)})
 W = pd.DataFrame(out); W.to_csv("/home/claude/work_inv/walkthroughs.csv", index=False)
 print(len(W), "moments across", W.groupby(["match", "goal_frame"]).ngroups, "goals")
-print(W[W.match == 1925299].drop(columns=["match", "goal_frame", "goal_minute"]).to_string(index=False))
+print(W[W.match == 1925299].drop(columns=["match", "event_id", "goal_frame", "goal_minute"]).to_string(index=False))

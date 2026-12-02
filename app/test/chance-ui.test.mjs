@@ -361,9 +361,8 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
   'the tracked player bubble is visible inside the ring');
  assert.ok(comparison.some(call=>call.name==='fillText'&&call.args[0]===listedPlayer.number&&call.args[1]===ringX&&call.args[2]===ringY),
   'the tracked player jersey number is visible inside the ring');
- assert.ok(comparison.filter(call=>['moveTo','lineTo'].includes(call.name)&&call.fillStyle==='#f49e9e')
-  .every(call=>Math.hypot(call.args[0]-ringX,call.args[1]-ringY)>ringRadius),
- 'the tracked arrow also stays outside the ring');
+ assert.ok(!comparison.some(call=>call.name==='fill'&&call.fillStyle==='#f49e9e'),
+  'the tracked movement arrow is omitted');
  const [arrowX,arrowY]=comparison.find(call=>call.name==='moveTo'&&call.fillStyle==='#ffcf79').args;
  assert.ok(Math.abs(Math.hypot(arrowX-ringX,arrowY-ringY)-ringRadius-1.5)<0.1,
   'recommended arrow starts at the outside edge of the ring');

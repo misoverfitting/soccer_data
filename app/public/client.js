@@ -422,21 +422,21 @@ function drawOptimizedDefenders(result, keeper, px, scale) {
  }
 }
 
-function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowPhase(plausibleHold, plausibleTime), colour = '#ffcf79') {
+function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowPhase(plausibleHold, plausibleTime)) {
  if (!arrows?.length || !opacity || !progress) return;
  ctx.save();
  ctx.globalAlpha=opacity;
  ctx.strokeStyle='#102321';
- ctx.fillStyle=colour;
+ ctx.fillStyle='#ffcf79';
  ctx.lineWidth=2;
  ctx.lineJoin='round';
- for (const { from, to, inset = 0, endInset = 0 } of arrows) {
+ for (const { from, to, inset = 0 } of arrows) {
   const [originX,originY]=px(from.x,from.y);
   const [tx,ty]=px(to.x,to.y);
   const dx=tx-originX,dy=ty-originY,length=Math.hypot(dx,dy);
   if (length<2) continue;
   // Nearby recommendations still need a readable direction outside the ring.
-  const arrowLength=inset?Math.max(8,length-inset):length-endInset;
+  const arrowLength=inset?Math.max(8,length-inset):length;
   const visibleLength=arrowLength*progress;
   if (visibleLength<2) continue;
   const ux=dx/length,uy=dy/length;
@@ -566,7 +566,6 @@ function drawBlame(frame, px, scale) {
  label.hidden = !phase.opacity;
  if (phase.opacity) {
   const move = hold.current;
-  drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual, endInset:ringRadius+2.5 }] }, '#f49e9e');
   drawPlausibleArrows(px, { ...phase, arrows:[{ from:move.actual, to:move.to, inset:ringRadius+1.5 }] });
   const metric = optimizerLabels[blameState.metric];
   const difference = blameState.metric === 'integrity'
@@ -681,7 +680,7 @@ function draw(){
   $('fillLegend').textContent='';
  }else if(isBlame){
   drawBlame(f,px,scale);
-  $('teamLegend').textContent='Pink arrow = tracked movement · Gold arrow = recommended movement';
+  $('teamLegend').textContent='Gold ring = selected player · Gold arrow = recommended movement';
   $('fillLegend').textContent='';
  }else if(isMarkov){
   if(isSpatial)spatialMarkovView.paint(ctx,px,scale,L,W,teamColour);

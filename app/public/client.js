@@ -529,7 +529,7 @@ function syncBlame() {
    const summary = document.createElement('span');
    const start = (frames[run.start].frame - frames[0].frame) / 10;
    const length = (frames[run.end].frame - frames[run.start].frame) / 10;
-   summary.textContent = `St: ${formatBlame(start)}\nLn: ${formatBlame(length)}\nDiff: ${formatBlame(run.total)}`;
+   summary.textContent = `St: ${formatBlame(start)} s\nLn: ${formatBlame(length)} s\nDiff: ${formatBlame(run.total)}`;
    button.append(name, summary);
    button.onclick = () => playBlame(run, button);
    item.append(button);

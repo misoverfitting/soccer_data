@@ -331,7 +331,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.match(element('markovSpatialReadout').textContent,/chance of being in the shaded area/);
  element('viewOptimizer').onclick();
  assert.equal(element('markovPanel').hidden,true);
- element('optimizerMetric').value='danger';
+ element('optimizerMetric').value='integrity';
  element('viewBlame').onclick();
  assert.equal(element('viewBlame')['aria-pressed'],'true');
  assert.equal(element('blameResults').hidden,false);
@@ -341,7 +341,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.ok(sampleIndex>0);
  const defender=blameJob.data.scenes[sampleIndex].defenders.find(player=>player.reachable);
  const blameResults=blameJob.data.scenes.map(()=>null);
- blameResults[sampleIndex]=[{id:defender.id,to:defender.reachable[0],impact:0.0071,observed:0.02034,value:0.01324}];
+ blameResults[sampleIndex]=[{id:defender.id,to:defender.reachable[0],impact:0.0071,observed:0.01324,value:0.02034}];
  blameJob.onmessage({data:{results:blameResults}});
  const entry=element('blameList').options[0].children[0];
  const listedPlayer=demo.metadata.players.find(player=>player.id===defender.id);
@@ -354,10 +354,12 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const blameEndpoint=Number(element('scrub').value);
  stepPlayback(blameReplayStart+1500);
  assert.equal(Number(element('scrub').value),blameEndpoint,'movement endpoint holds for the comparison');
- assert.equal(element('blameImpact').textContent,'Danger\n0.013 → 0.02\nDIFF 0.007');
- stepPlayback(blameReplayStart+3200);
+ assert.equal(element('blameImpact').textContent,'Integrity\n0.02 → 0.013\n(-0.007 seconds)');
+ stepPlayback(blameReplayStart+3300);
+ assert.equal(Number(element('blameImpact').style.opacity),1,'comparison stays visible past the previous hold duration');
+ stepPlayback(blameReplayStart+5500);
  assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
- stepPlayback(blameReplayStart+3400);
+ stepPlayback(blameReplayStart+5600);
  assert.equal(element('blameImpact').hidden,true);
  assert.match(element('play').textContent,/Replay/);
  element('play').onclick();

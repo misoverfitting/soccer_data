@@ -430,13 +430,17 @@ function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowP
  ctx.fillStyle=colour;
  ctx.lineWidth=2;
  ctx.lineJoin='round';
- for (const { from, to } of arrows) {
-  const [x,y]=px(from.x,from.y);
+ for (const { from, to, inset = 0 } of arrows) {
+  const [originX,originY]=px(from.x,from.y);
   const [tx,ty]=px(to.x,to.y);
-  const dx=tx-x,dy=ty-y,length=Math.hypot(dx,dy);
-  const visibleLength=length*progress;
+  const dx=tx-originX,dy=ty-originY,length=Math.hypot(dx,dy);
+  if (length<2) continue;
+  // Nearby recommendations still need a readable direction outside the ring.
+  const arrowLength=inset?Math.max(8,length-inset):length;
+  const visibleLength=arrowLength*progress;
   if (visibleLength<2) continue;
   const ux=dx/length,uy=dy/length;
+  const x=originX+ux*inset,y=originY+uy*inset;
   const tipX=x+ux*visibleLength,tipY=y+uy*visibleLength;
   const headLength=Math.min(12,visibleLength*0.8);
   const headWidth=Math.max(3,headLength*0.55);
@@ -558,11 +562,12 @@ function drawBlame(frame, px, scale) {
  const label = $('blameImpact');
  const { hold, time, run } = blameReplay ?? {};
  const phase = blameReplayPhase(hold, time, blameHoldDuration);
+ const ringRadius = Math.max(6,scale*1.2)+4;
  label.hidden = !phase.opacity;
  if (phase.opacity) {
   const move = hold.current;
   drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual }] }, '#f49e9e');
-  drawPlausibleArrows(px, { ...phase, arrows:[move] });
+  drawPlausibleArrows(px, { ...phase, arrows:[{ from:move.actual, to:move.to, inset:ringRadius+1.5 }] });
   const metric = optimizerLabels[blameState.metric];
   const difference = blameState.metric === 'integrity'
    ? `(${formatSignedBlame(move.observed - move.value)} seconds)`
@@ -575,7 +580,7 @@ function drawBlame(frame, px, scale) {
  if (!Number.isFinite(player?.x) || !Number.isFinite(player?.y)) return;
  ctx.save();
  ctx.beginPath();
- ctx.arc(...px(player.x,player.y),Math.max(6,scale*1.2)+4,0,Math.PI*2);
+ ctx.arc(...px(player.x,player.y),ringRadius,0,Math.PI*2);
  ctx.strokeStyle='#102321';
  ctx.lineWidth=6;
  ctx.stroke();

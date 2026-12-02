@@ -25,7 +25,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const requests=[],els=new Map(),classes=new Set(),events=new Map();
  const paint=[];
  const context2d=new Proxy({},{get:(context,name)=>(...args)=>paint.push({name,args,alpha:context.globalAlpha,strokeStyle:context.strokeStyle})});
- const element=id=>{if(!els.has(id)){const e={id,clientWidth:240,clientHeight:145,style:{setProperty(){}},listeners:new Map(),classList:{toggle(){}},value:({viewMode:'tiling',integrityColour:'control',mode:'triangles',team:'all',colour:'danger',duration:'30',speed:'1',chanceFilter:'high',start:'10'})[id]??'',checked:['ball','showReceiving'].includes(id),options:[],textContent:'',hidden:false,disabled:false,addEventListener(k,fn){this.listeners.set(k,fn);},getBoundingClientRect(){return mobile?{width:390,height:260,left:0,top:0}:{width:1000,height:625,left:0,top:0};},getContext(){return context2d;},scrollIntoView(){this.scrolled=true;},matches(selector){return selector===':popover-open'?!!this.popOpen:false;},showPopover(){this.popOpen=true;},hidePopover(){this.popOpen=false;},show(){this.open=true;},showModal(){this.open=true;},close(){this.open=false;},getAttribute(k){return this[k]??null;},setAttribute(k,v){this[k]=v;},add(o){this.options.push(o);},replaceChildren(...options){this.options=options;this.value=options[0]?.value??'';}};Object.defineProperty(e,'selectedOptions',{get:()=>e.options.filter(o=>o.value===e.value)});els.set(id,e);}return els.get(id);};
+ const element=id=>{if(!els.has(id)){const e={id,clientWidth:240,clientHeight:145,style:{setProperty(){}},listeners:new Map(),classList:{toggle(){}},value:({viewMode:'tiling',optimizerMetric:'integrity',integrityColour:'control',mode:'triangles',team:'all',colour:'danger',duration:'30',speed:'1',chanceFilter:'high',start:'10'})[id]??'',checked:['ball','showReceiving'].includes(id),options:[],textContent:'',hidden:false,disabled:false,addEventListener(k,fn){this.listeners.set(k,fn);},getBoundingClientRect(){return mobile?{width:390,height:260,left:0,top:0}:{width:1000,height:625,left:0,top:0};},getContext(){return context2d;},scrollIntoView(){this.scrolled=true;},matches(selector){return selector===':popover-open'?!!this.popOpen:false;},showPopover(){this.popOpen=true;},hidePopover(){this.popOpen=false;},show(){this.open=true;},showModal(){this.open=true;},close(){this.open=false;},getAttribute(k){return this[k]??null;},setAttribute(k,v){this[k]=v;},add(o){this.options.push(o);},replaceChildren(...options){this.options=options;this.value=options[0]?.value??'';}};Object.defineProperty(e,'selectedOptions',{get:()=>e.options.filter(o=>o.value===e.value)});els.set(id,e);}return els.get(id);};
  const jobs=[];
  let annotatedPasses=[];
  const sandbox={...optimizer,...optimizerPath,Worker:class{constructor(url){this.url=url;jobs.push(this);}postMessage(data){this.data=data;}terminate(){this.terminated=true;}},...geometry,...danger,...access,...possession,...passing,...integrity,...passPlayback,...help,...layout,setTimeout,clearTimeout,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height});}},devicePixelRatio:3,performance:{now:()=>0},requestAnimationFrame(){},window:{matchMedia:()=>({matches:mobile}),addEventListener(k,fn){events.set(k,fn);}},document:{createElement:()=>element('offscreen'),addEventListener(){},getElementById:element,body:{classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k),contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}}},Option:class{constructor(text,value){this.textContent=text;this.value=value;}},fetch:async url=>{
@@ -61,8 +61,15 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  sandbox.createPassValueView=vm.runInNewContext(`(()=>{${passView}\nreturn createPassValueView;})()`,sandbox);
  const client=(await readFile(new URL('../public/client.js',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'');
  await vm.runInNewContext(`(async()=>{${client}\n})()`,sandbox);
- assert.equal(element('viewMarkov')['aria-pressed'],'true','Kolmogorov starts selected');
+ assert.equal(element('viewBlame')['aria-pressed'],'true','Deduce blame starts selected');
+ assert.equal(element('viewMarkov')['aria-pressed'],'false');
  assert.equal(element('viewOptimizer')['aria-pressed'],'false');
+ assert.equal(element('blameResults').hidden,false);
+ assert.equal(element('meshControls').open,true);
+ assert.equal(jobs.at(-1).data.individual,true,'the default clip starts movement analysis');
+ assert.equal(jobs.at(-1).data.scenes.find(Boolean).metric,'integrity');
+ assert.ok(!requests.includes('/joint-markov-fit.json'),'Kolmogorov loads on demand');
+ await element('viewMarkov').onclick();
  assert.equal(element('markovPanel').hidden,false);
  assert.equal(element('tileInspector').hidden,true);
  assert.equal(element('markovJoint').hidden,false);
@@ -93,7 +100,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  element('scrub').value=0;element('scrub').oninput();
  assert.equal(element('startupLoading').hidden,true);
  assert.equal(element('jumpShot').hidden,false);
- assert.equal(element('meshControls').open,false);assert.equal(element('chancePanel').hidden,false);assert.equal(element('clipDetails').hidden,true);
+ assert.equal(element('chancePanel').hidden,false);assert.equal(element('clipDetails').hidden,true);
  element('showClipDetails').onclick();assert.equal(element('clipDetails').hidden,false);assert.equal(element('chancePanel').hidden,true);assert.equal(element('showClipDetails')['aria-expanded'],'true');
  element('showChances').onclick();assert.equal(element('chancePanel').hidden,false);assert.equal(element('clipDetails').hidden,true);
  element('focusPitch').onclick();assert.equal(classes.has('pitch-focus'),true);assert.equal(element('focusPitch')['aria-pressed'],'true');

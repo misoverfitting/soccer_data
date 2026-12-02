@@ -927,5 +927,5 @@ async function startup(){
   else $('startupLoading').textContent='Unable to load tracking. Please try Return to bundled demo.';
  }
 }
-setViewMode('markov');
-await Promise.all([selectMarkovModel(),startup()]);
+setViewMode('blame');
+await startup();

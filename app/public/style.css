@@ -200,7 +200,8 @@ body.pitch-focus{overflow:hidden}
 #blameList{padding-inline-start:24px;margin-block-end:0}
 #blameList li+li{margin-block-start:6px}
 #blameList button{border:1px solid transparent;display:grid;text-align:left;width:100%;padding:8px 10px;gap:3px}
-#blameList button span{font-size:.82rem}
+#blameList button span{font-size:.82rem;white-space:pre-line;font-variant-numeric:tabular-nums}
+#blameList button.blame-standout{border-inline-start-color:#ffcf79}
 #blameList button[aria-pressed=true]{border-color:#ffcf79}
 .blame-view canvas,.blame-view #toggleDanger:disabled{cursor:default}
 .blame-view #toggleDanger:disabled{opacity:1}

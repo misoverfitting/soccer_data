@@ -344,6 +344,9 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  blameResults[sampleIndex]=[{id:defender.id,to:defender.reachable[0],impact:0.0071,observed:0.02034,value:0.01324}];
  blameJob.onmessage({data:{results:blameResults}});
  const entry=element('blameList').options[0].children[0];
+ const listedPlayer=demo.metadata.players.find(player=>player.id===defender.id);
+ assert.equal(entry.children[0].textContent,`${listedPlayer.first_name} ${listedPlayer.last_name} #${listedPlayer.number}`);
+ assert.equal(entry.children[1].textContent,`St: ${sampleIndex-1}\nLn: 1\nDiff: 0.007`);
  entry.onclick();
  assert.ok(paint.slice(-12).some(call=>call.name==='stroke'&&call.strokeStyle==='#ffda39'),'tracked player is ringed in gold');
  const blameReplayStart=now;

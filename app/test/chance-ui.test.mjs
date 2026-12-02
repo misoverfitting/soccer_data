@@ -65,6 +65,11 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.equal(element('viewMarkov')['aria-pressed'],'false');
  assert.equal(element('viewOptimizer')['aria-pressed'],'false');
  assert.equal(element('blameResults').hidden,false);
+ element('help-blameTitle').onclick();
+ assert.equal(element('help-blameTitle')['aria-expanded'],'true');
+ assert.match(element('settingHelpText').textContent,/One-second moves compared with the best reachable alternative/);
+ element('help-blameTitle').onclick();
+ assert.equal(element('help-blameTitle')['aria-expanded'],'false');
  assert.equal(element('meshControls').open,true);
  assert.equal(jobs.at(-1).data.individual,true,'the default clip starts movement analysis');
  assert.equal(jobs.at(-1).data.scenes.find(Boolean).metric,'integrity');

@@ -196,7 +196,8 @@ body.pitch-focus{overflow:hidden}
 @media(max-width:900px){#markovPanel{order:1;width:100%}}
 
 #blameResults{padding:16px;border-top:1px solid #293a41}
-#blameResults h2{margin:0 0 6px}
+.blame-heading{display:flex;align-items:center;gap:8px}
+.blame-heading h2{margin:0}
 #blameList{padding-inline-start:24px;margin-block-end:0}
 #blameList li+li{margin-block-start:6px}
 #blameList button{border:1px solid transparent;display:grid;text-align:left;width:100%;padding:8px 10px;gap:3px}

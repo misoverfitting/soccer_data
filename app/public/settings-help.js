@@ -1,5 +1,6 @@
 const legacy={title:'Legacy definition',text:'Original, unfitted danger proxy: goal distance and angle, defensive pressure, reach and interception. Blue/red identify attacking directions. Recommendations still use the notebook model.',equation:'D = Σ sign × possession × lane safety × readiness × control × V'};
 export const SETTING_HELP={
+ blameTitle:{title:'Top 10 movements',text:'One-second moves compared with the best reachable alternative. Sequences rank by summed score gap, with room for a standout single move. The gold ring marks the selected player and the arrow shows the recommendation.'},
  viewIntegrity:{title:'Defensive Integrity',text:'Fitted notebook model. Control: blue defence / red attack. Danger and pass value: blue loss / red gain. Tiles: red weak / green strong. Passes: 1 s preview; up to five distinct arrows. Gold outline = best; darker = higher gain. Arrows fade by 60% of flight.'},
  mode:{title:'Geometry',text:'Delaunay connects nearby sites into triangles. Voronoi assigns each location to its nearest site. Both describe spacing, not pass probability.'},
  team:{title:'Players',text:'Filters player markers and sites in Pitch Tiling. Changes the mesh, while scoring models continue to use both teams.'},

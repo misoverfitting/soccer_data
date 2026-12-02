@@ -42,7 +42,7 @@ function staysOnPitch(position, velocity, acceleration, limit) {
   return !(turn > 0 && turn < 1) || Math.abs(position + velocity * turn + acceleration * turn ** 2 / 2) <= limit;
 }
 
-function reachablePositions(origin, previous, { vmax = 8, amax = 5 }, { pitchLength, pitchWidth }) {
+export function reachablePositions(origin, previous, { vmax = 8, amax = 5 }, { pitchLength, pitchWidth }) {
   if (Math.abs(origin.x) > pitchLength / 2 || Math.abs(origin.y) > pitchWidth / 2) return [];
   const vx = previous ? (origin.x - previous.x) / 0.2 : 0;
   const vy = previous ? (origin.y - previous.y) / 0.2 : 0;

@@ -31,13 +31,22 @@ export function buildIntegrity(frame,before,after,meta,data){
  const flip=(team===meta.home_team.id?direction:direction==='left_to_right'?'right_to_left':'left_to_right')==='right_to_left'?-1:1;
  const goal={x:52.5*flip,y:0};
  function location(q){const x=clamp(roundEven(q.x*flip-vm.grid_x0),0,vm.V_loc[0].length-1),y=clamp(roundEven(q.y*flip-vm.grid_y0),0,vm.V_loc.length-1);return vm.V_loc[y][x];}
+ const coneCos=Math.cos(vm.cone_deg*Math.PI/180),coefficients=Object.values(vm.coef);
+ function aheadOf(q,p,dg){
+  return ((p.x-q.x)*(goal.x-q.x)+(p.y-q.y)*(goal.y-q.y))/(distance(p,q)*dg+1e-9)>coneCos
+   && distance(p,goal)<dg;
+ }
+ function contextualValue(weight,close,arrivalTime,nearestDistance,ahead){
+  const pressure=clamp(arrivalTime,0,vm.pressure_cap_s);
+  const nearest=Math.log1p(clamp(nearestDistance,0,vm.nearest_cap_m));
+  const f=[pressure,nearest,ahead,pressure*close,nearest*close,ahead*close];
+  return weight*Math.exp(vm.intercept+coefficients.reduce((sum,b,i)=>sum+b*f[i],0));
+ }
  function context(q,times){
-  const pressure=clamp(times?Math.min(...defenders.map(p=>times.get(p.player_id))):Math.min(...defenders.map(p=>arrival(p,q))),0,vm.pressure_cap_s);
-  const nearest=Math.log1p(clamp(Math.min(...defenders.map(p=>distance(p,q))),0,vm.nearest_cap_m));
-  const dg=distance(q,goal),gx=goal.x-q.x,gy=-q.y;
-  const ahead=defenders.filter(p=>((p.x-q.x)*gx+(p.y-q.y)*gy)/(distance(p,q)*dg+1e-9)>Math.cos(vm.cone_deg*Math.PI/180)&&distance(p,goal)<dg).length;
-  const close=Math.exp(-dg/vm.near_goal_scale_m),f=[pressure,nearest,ahead,pressure*close,nearest*close,ahead*close];
-  return location(q)*Math.exp(vm.intercept+Object.values(vm.coef).reduce((sum,b,i)=>sum+b*f[i],0));
+  const pressure=Math.min(...defenders.map(p=>times?times.get(p.player_id):arrival(p,q)));
+  const nearest=Math.min(...defenders.map(p=>distance(p,q)));
+  const dg=distance(q,goal),ahead=defenders.filter(p=>aheadOf(q,p,dg)).length;
+  return contextualValue(location(q),Math.exp(-dg/vm.near_goal_scale_m),pressure,nearest,ahead);
  }
  const ballValue=context(ball),eff=(t,tb)=>Math.max(t,tb)+s.TIE_BREAK*t;
  const controlAt=(ta,td,tb)=>sigmoid(k*(eff(td,tb)-eff(ta,tb)));
@@ -58,8 +67,8 @@ export function buildIntegrity(frame,before,after,meta,data){
  }
  // Candidate endpoints recur across the one-second search. For stationary
  // optimizer snapshots, cache each defender's arrival probabilities by endpoint.
- function prepareStationaryIntegrity(points){
-  const cells=points.filter(q=>q.x*flip>=ball.x*flip-5).map(q=>{
+ function prepareStationaryIntegrity(points, danger=false){
+  const cells=(danger?points:points.filter(q=>q.x*flip>=ball.x*flip-5)).map(q=>{
    const d=distance(ball,q),weight=location(q),tb=d/s.V_BALL;
    const ta=Math.min(...attackers.map(p=>arrival(p,q)));
    const checkpoints=[];
@@ -67,39 +76,64 @@ export function buildIntegrity(frame,before,after,meta,data){
     const f=.15+j*.75/7;
     if(d*f>2)checkpoints.push({x:ball.x+(q.x-ball.x)*f,y:ball.y+(q.y-ball.y)*f,time:d*f/s.V_BALL});
    }
-   return {q,d,weight,tb,ta,checkpoints};
+   const dg=danger?distance(q,goal):0;
+   return {q,d,weight,tb,ta,checkpoints,dg,
+    close:danger?Math.exp(-dg/vm.near_goal_scale_m):0,
+    opponent:danger?location({x:-q.x,y:-q.y}):0};
   });
   const total=cells.reduce((sum,cell)=>sum+cell.weight,0);
-  if(!(total>0))throw new Error('No positive location value on the integrity grid');
+  if(!danger&&!(total>0))throw new Error('No positive location value on the integrity grid');
   const caches=defenders.map(()=>new WeakMap());
+  const goalDistance=distance(ball,goal),ballClose=Math.exp(-goalDistance/vm.near_goal_scale_m);
+  const ballWeight=danger?location(ball):0;
   return layout=>{
    const entries=layout.map((point,i)=>{
     const cache=caches[i],cached=cache.get(point);
     if(cached)return cached;
     const player={...defenders[i],...point,fx:ball.x-point.x,fy:ball.y-point.y};
     const times=new Float64Array(cells.length),risks=new Float64Array(cells.length);
+    const distances=danger?new Float64Array(cells.length):null;
+    const ahead=danger?new Uint8Array(cells.length):null;
     for(let j=0;j<cells.length;j++){
-     const {q,checkpoints}=cells[j];
+     const {q,checkpoints,dg}=cells[j];
+     if(danger){
+      distances[j]=distance(player,q);
+      ahead[j]=Number(aheadOf(q,player,dg));
+     }
      times[j]=arrival(player,q);
      for(const checkpoint of checkpoints){
       risks[j]=Math.max(risks[j],sigmoid(k*(checkpoint.time-arrival(player,checkpoint))));
      }
     }
-    const entry={times,risks};
+    const entry={times,risks,distances,ahead,
+     ballArrival:danger?arrival(player,ball):0, ballDistance:danger?distance(player,ball):0,
+     ballAhead:danger?Number(aheadOf(ball,player,goalDistance)):0};
     cache.set(point,entry);
     return entry;
    });
-   let denied=0;
+   const layoutBallValue=danger?contextualValue(ballWeight,ballClose,
+    Math.min(...entries.map(entry=>entry.ballArrival)),
+    Math.min(...entries.map(entry=>entry.ballDistance)),
+    entries.reduce((sum,entry)=>sum+entry.ballAhead,0)):0;
+   let denied=0,peak=-Infinity;
    for(let i=0;i<cells.length;i++){
-    const {ta,tb,d,weight}=cells[i];
-    let td=Infinity,interception=0;
-    for(const {times,risks} of entries){
-     td=Math.min(td,times[i]);
-     interception=Math.max(interception,risks[i]);
+    const {ta,tb,d,weight,close,opponent}=cells[i];
+    let td=Infinity,interception=0,nearest=Infinity,aheadCount=0;
+    for(const entry of entries){
+     td=Math.min(td,entry.times[i]);
+     interception=Math.max(interception,entry.risks[i]);
+     if(danger){
+      nearest=Math.min(nearest,entry.distances[i]);
+      aheadCount+=entry.ahead[i];
+     }
     }
-    denied+=weight*(1-successAt(controlAt(ta,td,tb),interception,ta,td,d));
+    const success=successAt(controlAt(ta,td,tb),interception,ta,td,d);
+    if(danger){
+     const value=contextualValue(weight,close,td,nearest,aheadCount);
+     peak=Math.max(peak,success*value-(1-success)*opponent-layoutBallValue);
+    }else denied+=weight*(1-success);
    }
-   return denied/total;
+   return danger?peak:denied/total;
   };
  }
  function projectedOption(p,opt=null){

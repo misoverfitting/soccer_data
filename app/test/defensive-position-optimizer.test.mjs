@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { optimizeDefense } from '../public/defensive-position-optimizer.js';
 import { summarizePath, pathFormation, plausibleSamples, plausiblePlaybackStep, plausibleArrowPhase } from '../public/optimizer-path.js';
+import { rankBlame } from '../public/blame.js';
 import { buildIntegrity } from '../public/integrity.js';
 
 const readFit = name => JSON.parse(readFileSync(new URL('../../notebooks/fitted/' + name, import.meta.url)));
@@ -63,6 +64,46 @@ for (const metric of ['Integrity', 'Danger', 'EPV']) {
     }
   });
 }
+
+test('individual movement gaps match the viewer with only one defender moved', () => {
+  const points = [{ x: -16, y: -3 }, { x: -17, y: -4 }, { x: -21, y: 2 }];
+  for (const metric of ['Integrity', 'Danger', 'EPV']) {
+    const scene = {
+      metric, attackers, ball: attackers[0], attackDirection: 'left',
+      pitchLength: 50, pitchWidth: 30, searchGridStep: 1,
+      defenders: [defenders[0], { ...defenders[1], reachable: points }],
+    };
+    const observed = viewerScore(defenders, metric);
+    const sign = metric === 'Integrity' ? 1 : -1;
+    const best = Math.max(...points.map(point => sign * (viewerScore([defenders[0], point], metric) - observed)));
+    const results = optimizeDefense(scene, fitted, { individual: true });
+    if (best <= 1e-6) {
+      assert.deepEqual(results, []);
+      continue;
+    }
+    assert.deepEqual(results.map(result => result.id), ['CB']);
+    assert.ok(Math.abs(results[0].observed - observed) < 1e-12);
+    assert.ok(Math.abs(results[0].impact - best) < 1e-12);
+  }
+});
+
+test('movement ranking favors consecutive gaps and reserves room for a standout singleton', () => {
+  const tracked = new Map();
+  const samples = [0, 1, 2].map(i => ({
+    start: i * 10, end: (i + 1) * 10, team: 1, period: 1, from: tracked, actual: tracked,
+  }));
+  const steady = Array.from({ length: 10 }, (_, id) => ({ id, impact: 0.01 }));
+  const results = [[...steady, { id: 'standout', impact: 0.025 }], steady, steady];
+  const ranked = rankBlame(samples, results);
+  assert.equal(ranked.length, 10);
+  assert.equal(ranked[0].moves.length, 3);
+  assert.equal(ranked[0].total, 0.03);
+  assert.equal(ranked.at(-1).id, 'standout');
+  assert.equal(ranked.at(-1).standout, true);
+  const interrupted = rankBlame(samples, [[steady[0]], [], [steady[0]]]);
+  assert.equal(interrupted.length, 2);
+  assert.ok(interrupted.every(run => run.moves.length === 1));
+});
 
 test('optimizer worker minimizes Danger and EPV and maximizes Integrity', async () => {
   const messages = [];

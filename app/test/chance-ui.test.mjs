@@ -1,3 +1,4 @@
+import * as blame from '../public/blame.js';
 import * as optimizerPath from '../public/optimizer-path.js';
 import * as optimizer from '../public/optimizer-scene.js';
 import * as spatialMarkov from '../public/spatial-markov.js';
@@ -30,7 +31,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const sandbox={...optimizer,...optimizerPath,Worker:class{constructor(url){this.url=url;jobs.push(this);}postMessage(data){this.data=data;}terminate(){this.terminated=true;}},...geometry,...danger,...access,...possession,...passing,...integrity,...passPlayback,...help,...layout,setTimeout,clearTimeout,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height});}},devicePixelRatio:3,performance:{now:()=>0},requestAnimationFrame(){},window:{matchMedia:()=>({matches:mobile}),addEventListener(k,fn){events.set(k,fn);}},document:{createElement:()=>element('offscreen'),addEventListener(){},getElementById:element,body:{classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k),contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}}},Option:class{constructor(text,value){this.textContent=text;this.value=value;}},fetch:async url=>{
  requests.push(url);let data;if(url==='/demo.json')data=demo;else if(url==='/api/matches')data=[{id:1886347,label:'Test match'}];else if(url.endsWith('/passing'))data={valueModel:JSON.parse(await readFile(new URL('../../notebooks/fitted/value_model.json',import.meta.url),'utf8')),options:[],passes:[],settings:JSON.parse(await readFile(new URL('../../notebooks/fitted/pitch_control_settings.json',import.meta.url),'utf8')).settings,physical:Object.fromEntries(demo.metadata.players.map(p=>[p.id,{vmax:8,amax:5}])),runs:[]};else if(url.endsWith('/metadata'))data=demo.metadata;else if(url.endsWith('/phases'))data=[];else if(url.endsWith('/chances'))data={chances};else if(url.includes('/clip?')){const u=new URL(url,'http://test'),start=Number(u.searchParams.get('start'));data=demo.frames.slice(0,281).map((f,i)=>({...f,frame:start+i,period:2}));}else throw Error(url);return {ok:true,json:async()=>data};}};
  vm.runInNewContext(await readFile(new URL('../public/d3-delaunay.min.js',import.meta.url),'utf8'),sandbox);
- Object.assign(sandbox,spatialMarkov,gridMarkov,jointMarkov,passValue);
+ Object.assign(sandbox,spatialMarkov,gridMarkov,jointMarkov,passValue,blame);
  let animation, now=0;
  sandbox.requestAnimationFrame=callback=>{if(callback.name==='tick')animation=callback;};
  sandbox.performance.now=()=>now;
@@ -44,7 +45,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  };
  const createElement=sandbox.document.createElement;
  sandbox.document.createElement=tag=>tag==='canvas'?createElement(tag):{
-  children:[],append(...children){this.children.push(...children);},setAttribute(){},
+  children:[],append(...children){this.children.push(...children);},setAttribute(k,v){this[k]=v;},
  };
  const spatialView=(await readFile(new URL('../public/spatial-markov-view.js',import.meta.url),'utf8'))
   .replace(/^import .*;\r?\n/gm,'').replaceAll('export function','function');
@@ -323,4 +324,35 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.match(element('markovSpatialReadout').textContent,/chance of being in the shaded area/);
  element('viewOptimizer').onclick();
  assert.equal(element('markovPanel').hidden,true);
+ element('optimizerMetric').value='danger';
+ element('viewBlame').onclick();
+ assert.equal(element('viewBlame')['aria-pressed'],'true');
+ assert.equal(element('blameResults').hidden,false);
+ const blameJob=jobs.at(-1);
+ assert.equal(blameJob.data.individual,true);
+ const sampleIndex=blameJob.data.scenes.findIndex(scene=>scene?.defenders.some(player=>player.reachable));
+ assert.ok(sampleIndex>0);
+ const defender=blameJob.data.scenes[sampleIndex].defenders.find(player=>player.reachable);
+ const blameResults=blameJob.data.scenes.map(()=>null);
+ blameResults[sampleIndex]=[{id:defender.id,to:defender.reachable[0],impact:0.007,observed:0.02,value:0.013}];
+ blameJob.onmessage({data:{results:blameResults}});
+ const entry=element('blameList').options[0].children[0];
+ entry.onclick();
+ const blameReplayStart=now;
+ stepPlayback(blameReplayStart+1000);
+ const blameEndpoint=Number(element('scrub').value);
+ stepPlayback(blameReplayStart+1500);
+ assert.equal(Number(element('scrub').value),blameEndpoint,'movement endpoint holds for the comparison');
+ assert.match(element('blameImpact').textContent,/Danger.*0.02000 observed.*0.01300 recommended/);
+ stepPlayback(blameReplayStart+3200);
+ assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
+ stepPlayback(blameReplayStart+3400);
+ assert.equal(element('blameImpact').hidden,true);
+ assert.match(element('play').textContent,/Replay/);
+ element('play').onclick();
+ assert.equal(Number(element('scrub').value),blameEndpoint-10);
+ element('optimizerMetric').value='epv';
+ element('optimizerMetric').onchange();
+ assert.equal(jobs.at(-1).data.scenes.find(Boolean).metric,'epv');
+ assert.equal(element('blameList').options.length,0);
 });

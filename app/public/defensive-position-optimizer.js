@@ -23,7 +23,7 @@ function gridPoints(length, width, step) {
   return points;
 }
 
-export function optimizeDefense(scene, fitted, { direction = 'both' } = {}) {
+export function optimizeDefense(scene, fitted, { direction = 'both', individual = false } = {}) {
   const {
     attackers, ball, metric, defenders = Array.from({ length: 11 }, () => ({})),
     pitchLength = 105, pitchWidth = 68, attackDirection = 'right',
@@ -84,7 +84,8 @@ export function optimizeDefense(scene, fitted, { direction = 'both' } = {}) {
   };
   const searchPoints = objective === 'epv' ? [] : gridPoints(pitchLength, pitchWidth, searchGridStep);
   const finalPoints = objective === 'epv' ? [] : gridPoints(pitchLength, pitchWidth, 1);
-  const prepared = objective === 'integrity' && reachable.every(Boolean) ? new Map() : null;
+  const cacheEndpoints = individual ? objective !== 'epv' : objective === 'integrity' && reachable.every(Boolean);
+  const prepared = cacheEndpoints ? new Map() : null;
   let evaluations = 0;
   function score(layout, points) {
     evaluations++;
@@ -93,7 +94,7 @@ export function optimizeDefense(scene, fitted, { direction = 'both' } = {}) {
     const model = buildIntegrity({ ...frame, player_data: [...frame.player_data, ...defenderData] }, null, null, meta, data);
     if (model.reason) throw new Error(model.reason);
     if (prepared) {
-      const scorer = model.prepareStationaryIntegrity(points);
+      const scorer = model.prepareStationaryIntegrity(points, objective === 'danger');
       prepared.set(points, scorer);
       return scorer(layout);
     }
@@ -116,6 +117,35 @@ export function optimizeDefense(scene, fitted, { direction = 'both' } = {}) {
   }
 
   const spaced = (point, layout, index) => layout.every((p, i) => i === index || distance(p, point) >= minSpacing);
+  if (individual) {
+    // Every counterfactual shares the same tracked baseline. Only the selected
+    // defender is subject to the candidate spacing constraint.
+    const layout = defenders.map(({ x, y }) => ({ x, y }));
+    if (!layout.every(point => inBounds(point, pitch))) {
+      throw new Error('Tracked positions are required for individual movement analysis');
+    }
+    const sign = objective === 'integrity' ? 1 : -1;
+    const observed = score(layout, finalPoints);
+    return defenders.flatMap(({ id }, index) => {
+      const scored = (point, grid) => {
+        const alternative = layout.slice();
+        alternative[index] = point;
+        return score(alternative, grid);
+      };
+      const candidates = (reachable[index] ?? []).filter(point => spaced(point, layout, index));
+      // Screen the reachable endpoints on the search grid, then compare the
+      // strongest candidates and tracked baseline on the same full grid.
+      const shortlist = candidates.map(point => ({ point, value: scored(point, searchPoints) }))
+        .sort((a, b) => sign * (b.value - a.value)).slice(0, 2);
+      let best = null;
+      for (const { point, value: estimate } of shortlist) {
+        const value = objective === 'epv' ? estimate : scored(point, finalPoints);
+        const impact = sign * (value - observed);
+        if (impact > (best?.impact ?? 1e-6)) best = { id, to:point, impact, observed, value };
+      }
+      return best ? [best] : [];
+    });
+  }
   const random = randomSequence(seed);
   const initialProvided = defenders.some(p => p.x !== undefined || p.y !== undefined);
   const initial = initialProvided ? defenders.map(({ x, y }) => ({ x, y })) : null;

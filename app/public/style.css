@@ -194,3 +194,18 @@ body.pitch-focus{overflow:hidden}
 .markov-table th:first-child,.markov-table td:first-child{text-align:left;white-space:nowrap}
 @media(min-width:901px){.markov-view main{grid-template-columns:minmax(310px,36%) minmax(0,1fr)}}
 @media(max-width:900px){#markovPanel{order:1;width:100%}}
+
+#blameResults{padding:16px;border-top:1px solid #293a41}
+#blameResults h2{margin:0 0 6px}
+#blameList{padding-inline-start:24px;margin-block-end:0}
+#blameList li+li{margin-block-start:6px}
+#blameList button{border:1px solid transparent;display:grid;text-align:left;width:100%;padding:8px 10px;gap:3px}
+#blameList button span{font-size:.82rem}
+#blameList button[aria-pressed=true]{border-color:#ffcf79}
+.blame-view canvas,.blame-view #toggleDanger:disabled{cursor:default}
+.blame-view #toggleDanger:disabled{opacity:1}
+.blame-view .disclosure-triangle,.blame-view .tiling-edge-legend{display:none}
+#blameImpact{position:absolute;inset:auto 8px 8px;margin:0;padding:8px 12px;background:#102321;
+ border:1px solid #59726b;border-radius:6px;color:#fff;text-align:center;pointer-events:none}
+@media(max-width:900px){.blame-view #controls{display:block}}
+@media(max-width:600px){.view-switch{max-width:100%}.view-toggle{flex-wrap:wrap}}

@@ -1,3 +1,4 @@
+import { blameSamples, rankBlame, blameReplayPhase } from './blame.js';
 import {clipSamples, plausibleSamples, plausiblePlaybackStep, plausibleArrowPhase, summarizePath, pathFormation, drawPathChart, distanceThreshold} from './optimizer-path.js';
 import {optimizerSnapshot} from './optimizer-scene.js';
 import {playbackPitchHeight, optimizerPitchWidth} from './layout.js';
@@ -212,7 +213,7 @@ window.visualViewport?.addEventListener('resize',()=>requestAnimationFrame(draw)
 requestAnimationFrame(fitPlaybackViewport);
 async function get(url){const r=await fetch(url);const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');return data;}
 function configure(m){meta=m;$('title').textContent=`${m.home_team.name} vs ${m.away_team.name}`;$('dimensions').textContent=`${m.pitch_length} × ${m.pitch_width} m`;$('team').replaceChildren(new Option('Both teams','all'),new Option(m.home_team.name,String(m.home_team.id)),new Option(m.away_team.name,String(m.away_team.id)));}
-function install(data){clearClipOptimizer();resetJointPlayback();resetPassAdvice();$('startupLoading').hidden=true;$('play').disabled=false;$('scrub').disabled=false;loadedChance=null;frames=data;index=0;playing=false;$('play').textContent='▶ Play';$('scrub').max=frames.length-1;selected=null;draw();}
+function install(data){clearBlameReplay();clearClipOptimizer();resetJointPlayback();resetPassAdvice();$('startupLoading').hidden=true;$('play').disabled=false;$('scrub').disabled=false;loadedChance=null;frames=data;index=0;playing=false;$('play').textContent='▶ Play';$('scrub').max=frames.length-1;selected=null;draw();}
 async function demo(){const token=++request;clearClipOptimizer();draw();try{const d=await get('/demo.json');if(token!==request)return;configure(d.metadata);passingData=await get(`/api/matches/${d.metadata.id}/passing`).catch(()=>null);if(token!==request)return;install(d.frames);say('Demo ready. Select a match and phase to explore another clip.');}catch(e){say(e.message);}}
 function teamColour(team){return teamScaleColour(team,meta,frames[index]?.period);}
 function drawSoccerBall(x,y,tint,detected){
@@ -421,13 +422,12 @@ function drawOptimizedDefenders(result, keeper, px, scale) {
  }
 }
 
-function drawPlausibleArrows(px) {
- const { arrows, opacity, progress } = plausibleArrowPhase(plausibleHold, plausibleTime);
+function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowPhase(plausibleHold, plausibleTime), colour = '#ffcf79') {
  if (!arrows?.length || !opacity || !progress) return;
  ctx.save();
  ctx.globalAlpha=opacity;
  ctx.strokeStyle='#102321';
- ctx.fillStyle='#ffcf79';
+ ctx.fillStyle=colour;
  ctx.lineWidth=2;
  ctx.lineJoin='round';
  for (const { from, to } of arrows) {
@@ -457,12 +457,125 @@ function drawPlausibleArrows(px) {
  ctx.restore();
 }
 
+let blameState = null;
+let blameReplay = null;
+const blameHoldDuration = 2300;
+const formatBlame = value => value.toFixed(5);
+
+function clearBlameReplay() {
+ if (blameReplay) {
+  playing = false;
+  $('play').textContent = '▶ Play';
+  blameReplay.button.setAttribute('aria-pressed', 'false');
+ }
+ blameReplay = null;
+}
+
+function playBlame(run, button) {
+ clearBlameReplay();
+ blameReplay = { run, button, hold:null, time:0,
+  stops:run.moves.map(move => ({ index:move.index, arrows:move })) };
+ index = run.start;
+ last = performance.now();
+ playing = true;
+ button.setAttribute('aria-pressed', 'true');
+ $('play').textContent = 'Ⅱ Pause';
+ draw();
+ if (window.matchMedia('(max-width: 900px)').matches) $('pitchStage').scrollIntoView({ block:'start' });
+}
+
+function syncBlame() {
+ const metric = $('optimizerMetric').value;
+ if (blameState?.frames === frames && blameState.metric === metric) return;
+ blameState?.worker?.terminate();
+ clearBlameReplay();
+ const state = blameState = { frames, metric };
+ const status = $('blameStatus');
+ $('blameList').replaceChildren();
+ if (!frames.length || !passingData?.valueModel) {
+  status.textContent = frames.length ? 'The fitted metric model is unavailable for this clip.' : 'Load a clip to analyze player movements.';
+  return;
+ }
+ const samples = blameSamples(frames, meta, passingData.physical);
+ const usable = samples.filter(Boolean).length;
+ if (!usable) {
+  status.textContent = 'No consecutive seconds have enough tracking data.';
+  return;
+ }
+ const finish = ({ results, error }) => {
+  if (blameState !== state) return;
+  state.worker?.terminate();
+  state.worker = null;
+  if (error || !results?.some(Array.isArray)) {
+   status.textContent = error ?? 'No movements could be scored for this clip.';
+   return;
+  }
+  const players = new Map(meta.players.map(player => [player.id, player]));
+  const runs = rankBlame(samples, results);
+  const covered = results.filter(Array.isArray).length;
+  status.textContent = runs.length ? `Scored ${covered} of ${samples.length - 1} one-second intervals. Select a movement to replay it.`
+   : 'No reachable alternatives improved this metric in the scored intervals.';
+  const entries = runs.map(run => {
+   const player = players.get(run.id);
+   const item = document.createElement('li');
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.className = 'secondary';
+   button.setAttribute('aria-pressed', 'false');
+   const name = document.createElement('strong');
+   name.textContent = player?.short_name ?? `Player ${run.id}`;
+   const summary = document.createElement('span');
+   const count = run.moves.length;
+   const offset = (frames[run.start].frame - frames[0].frame) / 10;
+   summary.textContent = `${offset.toFixed(1)} s into clip · ${count} ${count === 1 ? (run.standout ? 'standout move' : 'move') : 'moves'} · Gap ${formatBlame(run.total)}`;
+   button.append(name, summary);
+   button.onclick = () => playBlame(run, button);
+   item.append(button);
+   return item;
+  });
+  $('blameList').replaceChildren(...entries);
+ };
+ try {
+  const worker = state.worker = new Worker('/optimizer-worker.js', {type:'module'});
+  status.textContent = `Scoring ${usable} one-second intervals…`;
+  worker.onmessage = ({ data }) => {
+   if (blameState !== state) return;
+   if (data.completed != null) status.textContent = `Analyzing clip… ${data.completed}/${samples.length} samples`;
+   else finish(data);
+  };
+  worker.onerror = () => finish({ error:'Movement analysis could not run.' });
+  worker.postMessage({ individual:true, scenes:samples.map(sample => sample && { ...sample.scene, metric }),
+   fitted:{ settings:passingData.settings, valueModel:passingData.valueModel } });
+ } catch (error) {
+  finish({ error:error.message });
+ }
+}
+
+function drawBlame(px) {
+ const label = $('blameImpact');
+ const { hold, time, run } = blameReplay ?? {};
+ const phase = blameReplayPhase(hold, time, blameHoldDuration);
+ label.hidden = !phase.opacity;
+ if (!phase.opacity) return;
+ const move = hold.current;
+ drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual }] }, '#f49e9e');
+ drawPlausibleArrows(px, { ...phase, arrows:[move] });
+ const metric = optimizerLabels[blameState.metric];
+ const action = run.moves.indexOf(move) + 1;
+ const text = `Move ${action}/${run.moves.length} · ${metric} ${formatBlame(move.observed)} observed → ${formatBlame(move.value)} recommended · Gap ${formatBlame(move.impact)}`;
+ if (label.textContent !== text) label.textContent = text;
+ label.style.opacity = phase.opacity;
+}
+
 function draw(){
  if (clipOptimizer && clipOptimizer.request !== request) clearClipOptimizer();
  const hideOptimizer=currentView!=='optimizer'||!frames.length;
  if (hideOptimizer) $('optimizerCharts').hidden = true;
  $('optimizerControls').hidden=hideOptimizer||(playing&&!clipOptimizer?.worker);
  const isMarkov=currentView==='markov';
+ const isBlame=currentView==='blame';
+ if (isBlame) syncBlame();
+ else $('blameImpact').hidden = true;
  const stateModel=$('markovModel').value;
  const isSpatial=isMarkov&&stateModel==='spatial';
  const isGrid=isMarkov&&stateModel==='grid';
@@ -484,9 +597,9 @@ function draw(){
  const snapshot=isOptimizer?optimizerSnapshot(frames,index,meta,passingData?.physical):null;
  const plausible=isOptimizer&&Boolean(clipOptimizer?.stops);
  const optimizerTeam=plausible?'all':snapshot?.team==null?'unknown':String(snapshot.team);
- const points=vertices(f,meta,{team:isOptimizer?optimizerTeam:$('team').value,ball:isOptimizer||$('ball').checked,detectedOnly:!isOptimizer&&$('detected').checked});
+ const points=vertices(f,meta,{team:isBlame?'all':isOptimizer?optimizerTeam:$('team').value,ball:isOptimizer||isBlame||$('ball').checked,detectedOnly:!isOptimizer&&!isBlame&&$('detected').checked});
  let danger,holdLabel='';
- if(!isOptimizer&&!isMarkov){
+ if(!isOptimizer&&!isMarkov&&!isBlame){
  const source=possessionSource(frames,index),calculationIndex=source.index??index;
  const calculationFrame=frames[calculationIndex];
  danger=buildDanger(calculationFrame,frames[calculationIndex-1],meta);
@@ -535,13 +648,17 @@ function draw(){
  }
  }
  ctx.globalAlpha=1;ctx.setLineDash([]);ctx.strokeStyle='#6c9690';ctx.lineWidth=1;ctx.strokeRect(...px(-L/2,W/2),L*scale,W*scale);ctx.beginPath();ctx.moveTo(...px(0,-W/2));ctx.lineTo(...px(0,W/2));ctx.stroke();ctx.beginPath();ctx.arc(...px(0,0),9.15*scale,0,Math.PI*2);ctx.stroke();for(const side of [-1,1]){const x=side<0?-L/2:L/2-16.5;ctx.strokeRect(...px(x,20.16),16.5*scale,40.32*scale);const gx=side<0?-L/2:L/2-5.5;ctx.strokeRect(...px(gx,9.16),5.5*scale,18.32*scale);}
- vertices(f,meta,{team:isOptimizer?optimizerTeam:isIntegrity||isMarkov?'all':$('team').value,ball:true,detectedOnly:!isOptimizer&&!isMarkov&&$('detected').checked}).forEach(p=>{const ball=p.members.some(v=>v.id==='ball');if(ball){drawSoccerBall(...px(p.x,p.y),dangerColour(danger?.current),p.is_detected);return;}ctx.beginPath();ctx.arc(...px(p.x,p.y),Math.max(6,scale*1.2),0,Math.PI*2);ctx.fillStyle=teamColour(p.team);ctx.fill();const showEstimate=!isOptimizer&&!p.is_detected&&$('showEstimates').checked;ctx.strokeStyle=showEstimate?'#ffcc81':'#102321';ctx.setLineDash(showEstimate?[2,2]:[]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);if(!ball){ctx.fillStyle='#ffffff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number??'?',...px(p.x,p.y));}});
+ vertices(f,meta,{team:isOptimizer?optimizerTeam:isIntegrity||isMarkov||isBlame?'all':$('team').value,ball:true,detectedOnly:!isOptimizer&&!isMarkov&&!isBlame&&$('detected').checked}).forEach(p=>{const ball=p.members.some(v=>v.id==='ball');if(ball){drawSoccerBall(...px(p.x,p.y),dangerColour(danger?.current),p.is_detected);return;}ctx.beginPath();ctx.arc(...px(p.x,p.y),Math.max(6,scale*1.2),0,Math.PI*2);ctx.fillStyle=teamColour(p.team);ctx.fill();const showEstimate=!isOptimizer&&!p.is_detected&&$('showEstimates').checked;ctx.strokeStyle=showEstimate?'#ffcc81':'#102321';ctx.setLineDash(showEstimate?[2,2]:[]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);if(!ball){ctx.fillStyle='#ffffff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number??'?',...px(p.x,p.y));}});
  if(isOptimizer){
   const result=optimizerControls(f,snapshot);
   if(plausible)drawPlausibleArrows(px);
   else drawOptimizedDefenders(result,snapshot.keeper,px,scale);
   $('teamLegend').textContent=plausible?'Tracked players · gold arrows = recommended moves over the next second'
    :'Tracked attackers · gold rings = optimized defenders · GK = tracked goalkeeper';
+  $('fillLegend').textContent='';
+ }else if(isBlame){
+  drawBlame(px);
+  $('teamLegend').textContent='Pink arrow = tracked movement · Gold arrow = recommended movement';
   $('fillLegend').textContent='';
  }else if(isMarkov){
   if(isSpatial)spatialMarkovView.paint(ctx,px,scale,L,W,teamColour);
@@ -643,21 +760,38 @@ async function loadClip(chance=null,initial=false){
 }
 $('load').onclick=()=>loadClip(chances.find(c=>c.id===$('chance').value)??null);
 $('chance').onchange=()=>{const c=chances.find(c=>c.id===$('chance').value);if(c){$('start').value=c.startFrame;$('phase').value='';return loadClip(c);}};
-$('jumpShot').onclick=()=>{if(!loadedChance)return;plausibleHold=null;resetJointPlayback();resetPassAdvice();index=frames.reduce((best,f,i)=>Math.abs(f.frame-loadedChance.anchorFrame)<Math.abs(frames[best].frame-loadedChance.anchorFrame)?i:best,0);playing=false;$('play').textContent='▶ Play';draw();};
+$('jumpShot').onclick=()=>{if(!loadedChance)return;clearBlameReplay();plausibleHold=null;resetJointPlayback();resetPassAdvice();index=frames.reduce((best,f,i)=>Math.abs(f.frame-loadedChance.anchorFrame)<Math.abs(frames[best].frame-loadedChance.anchorFrame)?i:best,0);playing=false;$('play').textContent='▶ Play';draw();};
 $('match').onchange=choose;$('demo').onclick=demo;
 $('play').onclick=()=>{
  selected=null;
- if(index>=frames.length-1){index=0;plausibleHold=null;resetJointPlayback();resetPassAdvice();}
+ if(blameReplay && !playing && index===blameReplay.run.end
+    && blameReplay.time-blameReplay.hold?.started>=blameHoldDuration){
+  playBlame(blameReplay.run, blameReplay.button);
+  return;
+ }
+ if(!blameReplay&&index>=frames.length-1){index=0;plausibleHold=null;resetJointPlayback();resetPassAdvice();}
  playing=!playing;last=performance.now();
  if(playing&&plausibleHold)plausibleHold.started+=last-plausibleTime;
+ if(playing&&blameReplay?.hold)blameReplay.hold.started+=last-blameReplay.time;
  if(playing&&jointHold){jointHold.started+=last-jointTime;jointTime=last;}
  $('play').textContent=playing?'Ⅱ Pause':'▶ Play';draw();
 };
-$('scrub').oninput=()=>{plausibleHold=null;resetJointPlayback();index=Number($('scrub').value);passPlayback.seek(frames[index].frame,frames[index].period,passingData?.passes??[]);passSnapshot=null;playing=false;$('play').textContent='▶ Play';draw();};
+$('scrub').oninput=()=>{clearBlameReplay();plausibleHold=null;resetJointPlayback();index=Number($('scrub').value);passPlayback.seek(frames[index].frame,frames[index].period,passingData?.passes??[]);passSnapshot=null;playing=false;$('play').textContent='▶ Play';draw();};
 for(const id of ['mode','team','colour','ball','ballOnly','detected','showEstimates','showReceiving'])$(id).onchange=()=>{selected=null;$('inspect').textContent=$('mode').value==='voronoi'?'Cells show proximity to each selected site; ball cells are neutral.':'Pause and click a triangle to inspect it.';draw();};
 function tick(now){
  if(playing&&frames.length){
-  if(jointViewActive()){
+  if(currentView==='blame'&&blameReplay){
+   const replay=blameReplay;
+   const dt=100/Number($('speed').value);
+   const resume=replay.hold?Math.max(last,replay.hold.started+blameHoldDuration):last;
+   const proposed=Math.min(replay.run.end,index+Math.max(0,Math.floor((now-resume)/dt)));
+   const next=plausiblePlaybackStep(replay.stops,replay.hold,index,proposed,now,blameHoldDuration);
+   if(next.waiting||next.index!==index||index===replay.run.end){
+    replay.hold=next.hold;replay.time=now;index=next.index;last=now;
+    if(index===replay.run.end&&!next.waiting){playing=false;$('play').textContent='▶ Replay';}
+    draw();
+   }
+  }else if(jointViewActive()){
    const dt=100/Number($('speed').value);
    const resume=jointHold?Math.max(last,jointHold.started+jointHoldDuration):last;
    const advance=Math.max(0,Math.floor((now-resume)/dt));
@@ -682,7 +816,7 @@ function tick(now){
    const dt=100/Number($('speed').value);
    if(now-last>=dt){
     const proposed=Math.min(frames.length-1,index+Math.floor((now-last)/dt));
-    const next=currentView==='optimizer'?{index:proposed,waiting:false}:passPlayback.advance(index,proposed,frames,passingData?.passes??[],now);
+    const next=['optimizer','blame'].includes(currentView)?{index:proposed,waiting:false}:passPlayback.advance(index,proposed,frames,passingData?.passes??[],now);
     index=next.index;last=now;
     if(next.waiting)passPlayback.until=performance.now()+1000;
     if(index===frames.length-1&&!next.waiting){playing=false;$('play').textContent='▶ Replay';}
@@ -697,6 +831,7 @@ let tilingHalos=true,integrityHalos=false;
 function setViewMode(value){
  if(currentView===value)return;
  closeSettingHelp();
+ clearBlameReplay();
  plausibleHold=null;
  resetJointPlayback();
  clearOptimizer();
@@ -704,28 +839,32 @@ function setViewMode(value){
  if(currentView==='tiling')tilingHalos=$('showReceiving').checked;
  if(currentView==='integrity')integrityHalos=$('showReceiving').checked;
  currentView=value;
- const integrity=value==='integrity', optimizer=value==='optimizer', markov=value==='markov';
+ const integrity=value==='integrity', optimizer=value==='optimizer', markov=value==='markov', blame=value==='blame';
  $('viewTiling').setAttribute('aria-pressed',String(value==='tiling'));
  $('viewIntegrity').setAttribute('aria-pressed',String(integrity));
  $('viewOptimizer').setAttribute('aria-pressed',String(optimizer));
+ $('viewBlame').setAttribute('aria-pressed',String(blame));
+ $('blameResults').hidden=!blame;
+ if(blame)$('meshControls').open=true;
  $('viewMarkov').setAttribute('aria-pressed',String(markov));
  $('markovPanel').hidden=!markov;
- $('tileInspector').hidden=markov;
+ $('tileInspector').hidden=markov||blame;
  $('help-viewIntegrity').hidden=!integrity;
  if(!optimizer)$('showReceiving').checked=integrity?integrityHalos:tilingHalos;
  document.body.classList.toggle('integrity-view',integrity);
  document.body.classList.toggle('optimizer-view',optimizer);
  document.body.classList.toggle('markov-view',markov);
- $('meshSummary').textContent=optimizer?'Settings':'Mesh & colour settings';
- $('meshOptions').hidden=optimizer||markov;
- $('optimizerSettings').hidden=!optimizer;
+ document.body.classList.toggle('blame-view',blame);
+ $('meshSummary').textContent=optimizer||blame?'Settings':'Mesh & colour settings';
+ $('meshOptions').hidden=optimizer||markov||blame;
+ $('optimizerSettings').hidden=!(optimizer||blame);
  $('optimizerControls').hidden=!optimizer||!frames.length;
  $('tilingSettings').hidden=value!=='tiling';
  $('integritySettings').hidden=!integrity;
- $('toggleDanger').disabled=optimizer||markov;
+ $('toggleDanger').disabled=optimizer||markov||blame;
  $('dangerPanel').hidden=true;
  $('toggleDanger').setAttribute('aria-expanded','false');
- canvas.setAttribute('aria-label',markov?'Pitch showing the selected tracking frame':optimizer?'Pitch showing the attack and any optimized defensive positions':'Interactive pitch: click a triangle to inspect its vertices and area');
+ canvas.setAttribute('aria-label',markov||blame?'Pitch showing the selected tracking frame':optimizer?'Pitch showing the attack and any optimized defensive positions':'Interactive pitch: click a triangle to inspect its vertices and area');
  selected=null;
  $('inspectorTitle').textContent=integrity?'Defensive integrity diagnostics':'Tile inspector';
  $('inspect').textContent='Pause and click a triangle to inspect it.';
@@ -734,6 +873,7 @@ function setViewMode(value){
 $('viewTiling').onclick=()=>setViewMode('tiling');
 $('viewIntegrity').onclick=()=>setViewMode('integrity');
 $('viewOptimizer').onclick=()=>setViewMode('optimizer');
+$('viewBlame').onclick=()=>setViewMode('blame');
 $('viewMarkov').onclick=()=>{
  setViewMode('markov');
  return selectMarkovModel();

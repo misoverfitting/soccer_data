@@ -357,8 +357,10 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  stepPlayback(blameReplayStart+1500);
  const comparison=paint.slice(beforeComparison);
  const [ringX,ringY,ringRadius]=comparison.findLast(call=>call.name==='arc').args;
- assert.equal(comparison.filter(call=>call.name==='arc'&&call.args[0]===ringX&&call.args[1]===ringY).length,1,
-  'the ring replaces the tracked player marker');
+ assert.ok(comparison.some(call=>call.name==='arc'&&call.args[0]===ringX&&call.args[1]===ringY&&call.args[2]<ringRadius),
+  'the tracked player bubble is visible inside the ring');
+ assert.ok(comparison.some(call=>call.name==='fillText'&&call.args[0]===listedPlayer.number&&call.args[1]===ringX&&call.args[2]===ringY),
+  'the tracked player jersey number is visible inside the ring');
  assert.ok(comparison.filter(call=>['moveTo','lineTo'].includes(call.name)&&call.fillStyle==='#f49e9e')
   .every(call=>Math.hypot(call.args[0]-ringX,call.args[1]-ringY)>ringRadius),
  'the tracked arrow also stays outside the ring');

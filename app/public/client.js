@@ -430,13 +430,13 @@ function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowP
  ctx.fillStyle=colour;
  ctx.lineWidth=2;
  ctx.lineJoin='round';
- for (const { from, to, inset = 0 } of arrows) {
+ for (const { from, to, inset = 0, endInset = 0 } of arrows) {
   const [originX,originY]=px(from.x,from.y);
   const [tx,ty]=px(to.x,to.y);
   const dx=tx-originX,dy=ty-originY,length=Math.hypot(dx,dy);
   if (length<2) continue;
   // Nearby recommendations still need a readable direction outside the ring.
-  const arrowLength=inset?Math.max(8,length-inset):length;
+  const arrowLength=inset?Math.max(8,length-inset):length-endInset;
   const visibleLength=arrowLength*progress;
   if (visibleLength<2) continue;
   const ux=dx/length,uy=dy/length;
@@ -463,7 +463,7 @@ function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowP
 
 let blameState = null;
 let blameReplay = null;
-const blameHoldDuration = 4000;
+const blameHoldDuration = 5000;
 const formatBlame = new Intl.NumberFormat('en', { maximumFractionDigits:3 }).format;
 const formatSignedBlame = new Intl.NumberFormat('en', { maximumFractionDigits:3, signDisplay:'always' }).format;
 
@@ -566,7 +566,7 @@ function drawBlame(frame, px, scale) {
  label.hidden = !phase.opacity;
  if (phase.opacity) {
   const move = hold.current;
-  drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual }] }, '#f49e9e');
+  drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual, endInset:ringRadius+2.5 }] }, '#f49e9e');
   drawPlausibleArrows(px, { ...phase, arrows:[{ from:move.actual, to:move.to, inset:ringRadius+1.5 }] });
   const metric = optimizerLabels[blameState.metric];
   const difference = blameState.metric === 'integrity'
@@ -671,7 +671,7 @@ function draw(){
  }
  }
  ctx.globalAlpha=1;ctx.setLineDash([]);ctx.strokeStyle='#6c9690';ctx.lineWidth=1;ctx.strokeRect(...px(-L/2,W/2),L*scale,W*scale);ctx.beginPath();ctx.moveTo(...px(0,-W/2));ctx.lineTo(...px(0,W/2));ctx.stroke();ctx.beginPath();ctx.arc(...px(0,0),9.15*scale,0,Math.PI*2);ctx.stroke();for(const side of [-1,1]){const x=side<0?-L/2:L/2-16.5;ctx.strokeRect(...px(x,20.16),16.5*scale,40.32*scale);const gx=side<0?-L/2:L/2-5.5;ctx.strokeRect(...px(gx,9.16),5.5*scale,18.32*scale);}
- vertices(f,meta,{team:isOptimizer?optimizerTeam:isIntegrity||isMarkov||isBlame?'all':$('team').value,ball:true,detectedOnly:!isOptimizer&&!isMarkov&&!isBlame&&$('detected').checked}).forEach(p=>{const ball=p.members.some(v=>v.id==='ball');if(ball){drawSoccerBall(...px(p.x,p.y),dangerColour(danger?.current),p.is_detected);return;}ctx.beginPath();ctx.arc(...px(p.x,p.y),Math.max(6,scale*1.2),0,Math.PI*2);ctx.fillStyle=teamColour(p.team);ctx.fill();const showEstimate=!isOptimizer&&!p.is_detected&&$('showEstimates').checked;ctx.strokeStyle=showEstimate?'#ffcc81':'#102321';ctx.setLineDash(showEstimate?[2,2]:[]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);if(!ball){ctx.fillStyle='#ffffff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number??'?',...px(p.x,p.y));}});
+ vertices(f,meta,{team:isOptimizer?optimizerTeam:isIntegrity||isMarkov||isBlame?'all':$('team').value,ball:true,detectedOnly:!isOptimizer&&!isMarkov&&!isBlame&&$('detected').checked}).forEach(p=>{const ball=p.members.some(v=>v.id==='ball');if(ball){drawSoccerBall(...px(p.x,p.y),dangerColour(danger?.current),p.is_detected);return;}if(isBlame&&blameReplay&&p.members.some(member=>member.player_id===blameReplay.run.id))return;ctx.beginPath();ctx.arc(...px(p.x,p.y),Math.max(6,scale*1.2),0,Math.PI*2);ctx.fillStyle=teamColour(p.team);ctx.fill();const showEstimate=!isOptimizer&&!p.is_detected&&$('showEstimates').checked;ctx.strokeStyle=showEstimate?'#ffcc81':'#102321';ctx.setLineDash(showEstimate?[2,2]:[]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);if(!ball){ctx.fillStyle='#ffffff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number??'?',...px(p.x,p.y));}});
  if(isOptimizer){
   const result=optimizerControls(f,snapshot);
   if(plausible)drawPlausibleArrows(px);

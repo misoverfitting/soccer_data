@@ -357,16 +357,21 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  stepPlayback(blameReplayStart+1500);
  const comparison=paint.slice(beforeComparison);
  const [ringX,ringY,ringRadius]=comparison.findLast(call=>call.name==='arc').args;
+ assert.equal(comparison.filter(call=>call.name==='arc'&&call.args[0]===ringX&&call.args[1]===ringY).length,1,
+  'the ring replaces the tracked player marker');
+ assert.ok(comparison.filter(call=>['moveTo','lineTo'].includes(call.name)&&call.fillStyle==='#f49e9e')
+  .every(call=>Math.hypot(call.args[0]-ringX,call.args[1]-ringY)>ringRadius),
+ 'the tracked arrow also stays outside the ring');
  const [arrowX,arrowY]=comparison.find(call=>call.name==='moveTo'&&call.fillStyle==='#ffcf79').args;
  assert.ok(Math.abs(Math.hypot(arrowX-ringX,arrowY-ringY)-ringRadius-1.5)<0.1,
   'recommended arrow starts at the outside edge of the ring');
  assert.equal(Number(element('scrub').value),blameEndpoint,'movement endpoint holds for the comparison');
  assert.equal(element('blameImpact').textContent,'Integrity\n0.02 → 0.013\n(-0.007)');
- stepPlayback(blameReplayStart+3300);
- assert.equal(Number(element('blameImpact').style.opacity),1,'comparison stays visible past the previous hold duration');
- stepPlayback(blameReplayStart+4999);
- assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
  stepPlayback(blameReplayStart+5000);
+ assert.equal(Number(element('blameImpact').style.opacity),1,'comparison stays visible past the previous hold duration');
+ stepPlayback(blameReplayStart+5999);
+ assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
+ stepPlayback(blameReplayStart+6000);
  assert.equal(element('blameImpact').hidden,true);
  assert.match(element('play').textContent,/Replay/);
  element('play').onclick();

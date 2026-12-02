@@ -205,7 +205,9 @@ body.pitch-focus{overflow:hidden}
 .blame-view canvas,.blame-view #toggleDanger:disabled{cursor:default}
 .blame-view #toggleDanger:disabled{opacity:1}
 .blame-view .disclosure-triangle,.blame-view .tiling-edge-legend{display:none}
-#blameImpact{position:absolute;inset:auto 8px 8px;margin:0;padding:8px 12px;background:#102321;
- border:1px solid #59726b;border-radius:6px;color:#fff;text-align:center;pointer-events:none}
+#blameImpact{position:absolute;left:8px;bottom:8px;margin:0;padding:8px 12px;background:#102321;
+ border:1px solid #59726b;border-radius:6px;color:#fff;white-space:pre-line;line-height:1.4;
+ font-variant-numeric:tabular-nums;pointer-events:none}
+#blameImpact::first-line{font-weight:700;color:#ffda39}
 @media(max-width:900px){.blame-view #controls{display:block}}
 @media(max-width:600px){.view-switch{max-width:100%}.view-toggle{flex-wrap:wrap}}

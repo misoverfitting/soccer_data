@@ -460,7 +460,7 @@ function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowP
 let blameState = null;
 let blameReplay = null;
 const blameHoldDuration = 2300;
-const formatBlame = value => value.toFixed(5);
+const formatBlame = new Intl.NumberFormat('en', { maximumFractionDigits:3 }).format;
 
 function clearBlameReplay() {
  if (blameReplay) {
@@ -551,20 +551,32 @@ function syncBlame() {
  }
 }
 
-function drawBlame(px) {
+function drawBlame(frame, px, scale) {
  const label = $('blameImpact');
  const { hold, time, run } = blameReplay ?? {};
  const phase = blameReplayPhase(hold, time, blameHoldDuration);
  label.hidden = !phase.opacity;
- if (!phase.opacity) return;
- const move = hold.current;
- drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual }] }, '#f49e9e');
- drawPlausibleArrows(px, { ...phase, arrows:[move] });
- const metric = optimizerLabels[blameState.metric];
- const action = run.moves.indexOf(move) + 1;
- const text = `Move ${action}/${run.moves.length} · ${metric} ${formatBlame(move.observed)} observed → ${formatBlame(move.value)} recommended · Gap ${formatBlame(move.impact)}`;
- if (label.textContent !== text) label.textContent = text;
- label.style.opacity = phase.opacity;
+ if (phase.opacity) {
+  const move = hold.current;
+  drawPlausibleArrows(px, { ...phase, progress:1, arrows:[{ from:move.from, to:move.actual }] }, '#f49e9e');
+  drawPlausibleArrows(px, { ...phase, arrows:[move] });
+  const metric = optimizerLabels[blameState.metric];
+  const text = `${metric}\n${formatBlame(move.value)} → ${formatBlame(move.observed)}\nDIFF ${formatBlame(move.impact)}`;
+  if (label.textContent !== text) label.textContent = text;
+  label.style.opacity = phase.opacity;
+ }
+ const player = run && frame.player_data?.find(point => point.player_id === run.id);
+ if (!Number.isFinite(player?.x) || !Number.isFinite(player?.y)) return;
+ ctx.save();
+ ctx.beginPath();
+ ctx.arc(...px(player.x,player.y),Math.max(6,scale*1.2)+4,0,Math.PI*2);
+ ctx.strokeStyle='#102321';
+ ctx.lineWidth=6;
+ ctx.stroke();
+ ctx.strokeStyle='#ffda39';
+ ctx.lineWidth=3;
+ ctx.stroke();
+ ctx.restore();
 }
 
 function draw(){
@@ -657,7 +669,7 @@ function draw(){
    :'Tracked attackers · gold rings = optimized defenders · GK = tracked goalkeeper';
   $('fillLegend').textContent='';
  }else if(isBlame){
-  drawBlame(px);
+  drawBlame(f,px,scale);
   $('teamLegend').textContent='Pink arrow = tracked movement · Gold arrow = recommended movement';
   $('fillLegend').textContent='';
  }else if(isMarkov){

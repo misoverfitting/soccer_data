@@ -24,7 +24,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const chances=catalogue.matches['1886347'];
  const requests=[],els=new Map(),classes=new Set(),events=new Map();
  const paint=[];
- const context2d=new Proxy({},{get:(context,name)=>(...args)=>paint.push({name,args,alpha:context.globalAlpha})});
+ const context2d=new Proxy({},{get:(context,name)=>(...args)=>paint.push({name,args,alpha:context.globalAlpha,strokeStyle:context.strokeStyle})});
  const element=id=>{if(!els.has(id)){const e={id,clientWidth:240,clientHeight:145,style:{setProperty(){}},listeners:new Map(),classList:{toggle(){}},value:({viewMode:'tiling',integrityColour:'control',mode:'triangles',team:'all',colour:'danger',duration:'30',speed:'1',chanceFilter:'high',start:'10'})[id]??'',checked:['ball','showReceiving'].includes(id),options:[],textContent:'',hidden:false,disabled:false,addEventListener(k,fn){this.listeners.set(k,fn);},getBoundingClientRect(){return mobile?{width:390,height:260,left:0,top:0}:{width:1000,height:625,left:0,top:0};},getContext(){return context2d;},scrollIntoView(){this.scrolled=true;},matches(selector){return selector===':popover-open'?!!this.popOpen:false;},showPopover(){this.popOpen=true;},hidePopover(){this.popOpen=false;},show(){this.open=true;},showModal(){this.open=true;},close(){this.open=false;},getAttribute(k){return this[k]??null;},setAttribute(k,v){this[k]=v;},add(o){this.options.push(o);},replaceChildren(...options){this.options=options;this.value=options[0]?.value??'';}};Object.defineProperty(e,'selectedOptions',{get:()=>e.options.filter(o=>o.value===e.value)});els.set(id,e);}return els.get(id);};
  const jobs=[];
  let annotatedPasses=[];
@@ -334,16 +334,17 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.ok(sampleIndex>0);
  const defender=blameJob.data.scenes[sampleIndex].defenders.find(player=>player.reachable);
  const blameResults=blameJob.data.scenes.map(()=>null);
- blameResults[sampleIndex]=[{id:defender.id,to:defender.reachable[0],impact:0.007,observed:0.02,value:0.013}];
+ blameResults[sampleIndex]=[{id:defender.id,to:defender.reachable[0],impact:0.0071,observed:0.02034,value:0.01324}];
  blameJob.onmessage({data:{results:blameResults}});
  const entry=element('blameList').options[0].children[0];
  entry.onclick();
+ assert.ok(paint.slice(-12).some(call=>call.name==='stroke'&&call.strokeStyle==='#ffda39'),'tracked player is ringed in gold');
  const blameReplayStart=now;
  stepPlayback(blameReplayStart+1000);
  const blameEndpoint=Number(element('scrub').value);
  stepPlayback(blameReplayStart+1500);
  assert.equal(Number(element('scrub').value),blameEndpoint,'movement endpoint holds for the comparison');
- assert.match(element('blameImpact').textContent,/Danger.*0.02000 observed.*0.01300 recommended/);
+ assert.equal(element('blameImpact').textContent,'Danger\n0.013 → 0.02\nDIFF 0.007');
  stepPlayback(blameReplayStart+3200);
  assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
  stepPlayback(blameReplayStart+3400);

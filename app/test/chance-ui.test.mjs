@@ -361,12 +361,12 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.ok(Math.abs(Math.hypot(arrowX-ringX,arrowY-ringY)-ringRadius-1.5)<0.1,
   'recommended arrow starts at the outside edge of the ring');
  assert.equal(Number(element('scrub').value),blameEndpoint,'movement endpoint holds for the comparison');
- assert.equal(element('blameImpact').textContent,'Integrity\n0.02 → 0.013\n(-0.007 seconds)');
+ assert.equal(element('blameImpact').textContent,'Integrity\n0.02 → 0.013\n(-0.007)');
  stepPlayback(blameReplayStart+3300);
  assert.equal(Number(element('blameImpact').style.opacity),1,'comparison stays visible past the previous hold duration');
- stepPlayback(blameReplayStart+5500);
+ stepPlayback(blameReplayStart+4999);
  assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
- stepPlayback(blameReplayStart+5600);
+ stepPlayback(blameReplayStart+5000);
  assert.equal(element('blameImpact').hidden,true);
  assert.match(element('play').textContent,/Replay/);
  element('play').onclick();

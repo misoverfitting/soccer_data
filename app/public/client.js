@@ -463,7 +463,7 @@ function drawPlausibleArrows(px, { arrows, opacity, progress } = plausibleArrowP
 
 let blameState = null;
 let blameReplay = null;
-const blameHoldDuration = 4600;
+const blameHoldDuration = 4000;
 const formatBlame = new Intl.NumberFormat('en', { maximumFractionDigits:3 }).format;
 const formatSignedBlame = new Intl.NumberFormat('en', { maximumFractionDigits:3, signDisplay:'always' }).format;
 
@@ -570,7 +570,7 @@ function drawBlame(frame, px, scale) {
   drawPlausibleArrows(px, { ...phase, arrows:[{ from:move.actual, to:move.to, inset:ringRadius+1.5 }] });
   const metric = optimizerLabels[blameState.metric];
   const difference = blameState.metric === 'integrity'
-   ? `(${formatSignedBlame(move.observed - move.value)} seconds)`
+   ? `(${formatSignedBlame(move.observed - move.value)})`
    : `DIFF ${formatBlame(move.impact)}`;
   const text = `${metric}\n${formatBlame(move.value)} → ${formatBlame(move.observed)}\n${difference}`;
   if (label.textContent !== text) label.textContent = text;

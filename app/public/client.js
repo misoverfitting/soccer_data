@@ -566,7 +566,7 @@ function drawBlame(frame, px, scale) {
  label.hidden = !phase.opacity;
  if (phase.opacity) {
   const move = hold.current;
-  drawPlausibleArrows(px, { ...phase, arrows:[{ from:move.actual, to:move.to, inset:ringRadius+1.5 }] });
+  drawPlausibleArrows(px, { ...phase, arrows:[{ from:move.from, to:move.to, inset:ringRadius+1.5 }] });
   const metric = optimizerLabels[blameState.metric];
   const difference = blameState.metric === 'integrity'
    ? `(${formatSignedBlame(move.observed - move.value)})`
@@ -808,7 +808,8 @@ function tick(now){
    const resume=replay.hold?Math.max(last,replay.hold.started+blameHoldDuration):last;
    const proposed=Math.min(replay.run.end,index+Math.max(0,Math.floor((now-resume)/dt)));
    const next=plausiblePlaybackStep(replay.stops,replay.hold,index,proposed,now,blameHoldDuration);
-   if(next.waiting||next.index!==index||index===replay.run.end){
+   const holdFinished=replay.hold&&replay.time<resume&&now>=resume;
+   if(next.waiting||holdFinished||next.index!==index||index===replay.run.end){
     replay.hold=next.hold;replay.time=now;index=next.index;last=now;
     if(index===replay.run.end&&!next.waiting){playing=false;$('play').textContent='▶ Replay';}
     draw();

@@ -25,7 +25,7 @@ export function blameSamples(frames, meta, physical) {
       !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > scene.pitchLength / 2
       || Math.abs(y) > scene.pitchWidth / 2)) return null;
     return { start: start.index, end: end.index, second: sample.second, team: sample.team,
-      period: sample.period, from: prior.tracked, actual: sample.tracked,
+      period: sample.period, from: prior.tracked,
       scene: { ...scene, defenders, searchGridStep: 4 } };
   });
 }
@@ -42,7 +42,7 @@ export function rankBlame(samples, results) {
         period: sample.period, moves: [], total: 0 };
       run.end = sample.end;
       run.total += impact;
-      run.moves.push({ ...result, index: sample.end, from: sample.from.get(id), actual: sample.actual.get(id) });
+      run.moves.push({ ...result, index: sample.start, from: sample.from.get(id) });
       if (!continues) runs.push(run);
       active.set(id, run);
     }

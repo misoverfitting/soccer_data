@@ -351,10 +351,10 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  entry.onclick();
  assert.ok(paint.slice(-12).some(call=>call.name==='stroke'&&call.strokeStyle==='#ffda39'),'tracked player is ringed in gold');
  const blameReplayStart=now;
- stepPlayback(blameReplayStart+1000);
- const blameEndpoint=Number(element('scrub').value);
+ stepPlayback(blameReplayStart);
+ const blameStartFrame=Number(element('scrub').value);
  const beforeComparison=paint.length;
- stepPlayback(blameReplayStart+1500);
+ stepPlayback(blameReplayStart+500);
  const comparison=paint.slice(beforeComparison);
  const [ringX,ringY,ringRadius]=comparison.findLast(call=>call.name==='arc').args;
  assert.ok(comparison.some(call=>call.name==='arc'&&call.args[0]===ringX&&call.args[1]===ringY&&call.args[2]<ringRadius),
@@ -366,17 +366,21 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const [arrowX,arrowY]=comparison.find(call=>call.name==='moveTo'&&call.fillStyle==='#ffcf79').args;
  assert.ok(Math.abs(Math.hypot(arrowX-ringX,arrowY-ringY)-ringRadius-1.5)<0.1,
   'recommended arrow starts at the outside edge of the ring');
- assert.equal(Number(element('scrub').value),blameEndpoint,'movement endpoint holds for the comparison');
+ assert.equal(Number(element('scrub').value),blameStartFrame,'the clip pauses at the start of the movement');
  assert.equal(element('blameImpact').textContent,'Integrity\n0.02 → 0.013\n(-0.007)');
- stepPlayback(blameReplayStart+5000);
+ stepPlayback(blameReplayStart+4000);
  assert.equal(Number(element('blameImpact').style.opacity),1,'comparison stays visible past the previous hold duration');
- stepPlayback(blameReplayStart+5999);
+ stepPlayback(blameReplayStart+4999);
  assert.ok(Number(element('blameImpact').style.opacity)<1,'movement annotation fades');
- stepPlayback(blameReplayStart+6000);
+ stepPlayback(blameReplayStart+5000);
  assert.equal(element('blameImpact').hidden,true);
+ stepPlayback(blameReplayStart+5500);
+ assert.equal(Number(element('scrub').value),blameStartFrame+5,'the actual movement plays after the preview');
+ stepPlayback(blameReplayStart+6000);
+ assert.equal(Number(element('scrub').value),blameStartFrame+10,'playback reaches the recorded endpoint');
  assert.match(element('play').textContent,/Replay/);
  element('play').onclick();
- assert.equal(Number(element('scrub').value),blameEndpoint-10);
+ assert.equal(Number(element('scrub').value),blameStartFrame);
  element('optimizerMetric').value='epv';
  element('optimizerMetric').onchange();
  assert.equal(jobs.at(-1).data.scenes.find(Boolean).metric,'epv');

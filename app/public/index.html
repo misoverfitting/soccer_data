@@ -14,10 +14,11 @@
 <p id="blameStatus" class="note" role="status"></p>
 <ol id="blameList"></ol>
 </section><section id="responseCharts" hidden aria-label="Defensive response charts">
+<p id="responsePerspective"></p>
 <h2>Integrity</h2><canvas id="responseIntegrity" role="img" aria-label="Integrity over the clip"></canvas>
-<h2>Danger</h2><canvas id="responseDanger" role="img" aria-label="Danger over the clip"></canvas>
-<h2>EPV</h2><canvas id="responseEpv" role="img" aria-label="Expected possession value over the clip"></canvas>
-<p class="note">Sampled once per second. Gaps indicate missing tracking or a change of possession.</p>
+<h2>Danger faced</h2><canvas id="responseDanger" role="img" aria-label="Danger over the clip"></canvas>
+<h2>Net EPV</h2><canvas id="responseEpv" role="img" aria-label="Expected possession value over the clip"></canvas>
+<p class="note">Sampled once per second. Net EPV is negative for opposition possession and positive after a regain. Integrity and Danger faced pause when the defending team has the ball.</p>
 </section><section id="optimizerCharts" hidden>
 <h2 id="optimizerMetricTitle">Integrity</h2>
 <canvas id="optimizerMetricChart" role="img"></canvas>

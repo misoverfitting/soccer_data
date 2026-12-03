@@ -1,3 +1,4 @@
+import { responseDefendingTeam } from '../public/response-metrics.js';
 import * as blame from '../public/blame.js';
 import * as optimizerPath from '../public/optimizer-path.js';
 import * as optimizer from '../public/optimizer-scene.js';
@@ -34,7 +35,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const sandbox={...optimizer,...optimizerPath,Worker:class{constructor(url){this.url=url;jobs.push(this);}postMessage(data){this.data=data;}terminate(){this.terminated=true;}},...geometry,...danger,...access,...possession,...passing,...integrity,...passPlayback,...help,...layout,setTimeout,clearTimeout,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height});}},devicePixelRatio:3,performance:{now:()=>0},requestAnimationFrame(){},window:{matchMedia:()=>({matches:mobile}),addEventListener(k,fn){events.set(k,fn);}},document:{createElement:()=>element('offscreen'),addEventListener(){},getElementById:element,body:{classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k),contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}}},Option:class{constructor(text,value){this.textContent=text;this.value=value;}},fetch:async url=>{
  requests.push(url);let data;if(url==='/demo.json')data=demo;else if(url==='/api/attacking-patterns')data={types:[['behind','Off the ball run'],['overlap','Overlap']],clips:[responseClip,responseOverlap]};else if(url==='/api/matches')data=[{id:1886347,label:'Test match'}];else if(url.endsWith('/passing'))data={valueModel:JSON.parse(await readFile(new URL('../../notebooks/fitted/value_model.json',import.meta.url),'utf8')),options:[],passes:[],settings:JSON.parse(await readFile(new URL('../../notebooks/fitted/pitch_control_settings.json',import.meta.url),'utf8')).settings,physical:Object.fromEntries(demo.metadata.players.map(p=>[p.id,{vmax:8,amax:5}])),runs:[]};else if(url.endsWith('/metadata'))data=demo.metadata;else if(url.endsWith('/phases'))data=[];else if(url.endsWith('/chances'))data={chances};else if(url.includes('/clip?')){const u=new URL(url,'http://test'),start=Number(u.searchParams.get('start'));data=demo.frames.slice(0,u.searchParams.get('count')==='150'?150:281).map((f,i)=>({...f,frame:start+i,period:2}));}else throw Error(url);return {ok:true,json:async()=>data};}};
  vm.runInNewContext(await readFile(new URL('../public/d3-delaunay.min.js',import.meta.url),'utf8'),sandbox);
- Object.assign(sandbox,spatialMarkov,gridMarkov,jointMarkov,passValue,blame);
+ Object.assign(sandbox,spatialMarkov,gridMarkov,jointMarkov,passValue,blame,{responseDefendingTeam});
  let animation, now=0;
  sandbox.requestAnimationFrame=callback=>{if(callback.name==='tick')animation=callback;};
  sandbox.performance.now=()=>now;
@@ -69,13 +70,14 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.equal(element('responsePattern').value,'behind');
  assert.equal(element('responseClip').value,responseClip.id);
  assert.equal(element('responseCharts').hidden,false);
+ assert.equal(element('responsePerspective').textContent,`Defending team · ${demo.metadata.home_team.name}`);
  assert.equal(element('optimizerControls').hidden,true);
  const responseJob=jobs.at(-1);
  assert.equal(responseJob.data.response.frames.length,150);
  assert.equal(responseJob.data.response.frames[10].frame,responseClip.first);
  assert.equal(responseJob.data.response.frames.at(-1).frame,responseClip.end);
- responseJob.onmessage({data:{second:0,values:{integrity:0.7,danger:0.2,epv:0.03}}});
- for(const [id,title,score] of [['responseIntegrity','Integrity',0.7],['responseDanger','Danger',0.2],['responseEpv','EPV',0.03]]){
+ responseJob.onmessage({data:{second:0,values:{integrity:0.7,danger:0.2,epv:-0.03}}});
+ for(const [id,title,score] of [['responseIntegrity','Integrity',0.7],['responseDanger','Danger faced',0.2],['responseEpv','Net EPV',-0.03]]){
   assert.equal(element(id)['aria-label'],`${title} at 0 s: ${score.toFixed(3)}`);
  }
  assert.ok(paint.slice(-250).some(call=>call.name==='stroke'&&call.strokeStyle==='#ffda39'),

@@ -1,3 +1,4 @@
+import { responseDefendingTeam } from './response-metrics.js';
 import { blameSamples, rankBlame, blameReplayPhase } from './blame.js';
 import {clipSamples, plausibleSamples, plausiblePlaybackStep, plausibleArrowPhase, summarizePath, pathFormation, drawPathChart, distanceThreshold} from './optimizer-path.js';
 import {optimizerSnapshot} from './optimizer-scene.js';
@@ -596,8 +597,8 @@ function drawGoldRing(player, px, radius) {
 let responseCatalogue, responseCatalogueRequest, responseState;
 const responseMetrics = [
  ['integrity','Integrity','responseIntegrity'],
- ['danger','Danger','responseDanger'],
- ['epv','EPV','responseEpv'],
+ ['danger','Danger faced','responseDanger'],
+ ['epv','Net EPV','responseEpv'],
 ];
 
 function setResponseClips() {
@@ -644,6 +645,7 @@ async function loadResponseClip() {
  $('play').textContent='▶ Play';
  $('play').disabled=$('scrub').disabled=true;
  $('responseStatus').textContent='Loading 15-second clip…';
+ $('responsePerspective').textContent='';
  draw();
  const matchUrl = `/api/matches/${clip.match}`;
  try {
@@ -657,6 +659,8 @@ async function loadResponseClip() {
    throw new Error('Tracking does not cover this pattern. Choose another clip.');
   }
   configure(metadata);
+  const defence=responseDefendingTeam(metadata,clip);
+  $('responsePerspective').textContent=defence?`Defending team · ${defence.name}`:'';
   passingData=fitted;
   state.frames=tracking;
   install(tracking);

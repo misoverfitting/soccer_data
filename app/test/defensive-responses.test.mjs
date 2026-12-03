@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { attackingPatternCatalogue } from '../attacking-patterns.mjs';
+import { attackingPatternCatalogue, classifyPatterns } from '../attacking-patterns.mjs';
 import { passingData } from '../passing-data.mjs';
 import { buildIntegrity, FREE_DANGER } from '../public/integrity.js';
 import { responseScores } from '../public/response-metrics.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-test('the real annotations provide all eight patterns and exact 15-second clip windows', async () => {
+test('the real annotations provide all nine patterns and exact 15-second clip windows', async () => {
   const { types, clips } = await attackingPatternCatalogue(root);
-  assert.equal(types.length, 8);
+  assert.equal(types.length, 9);
   for (const [type] of types) assert.ok(clips.some(clip => clip.type === type), type);
   assert.equal(new Set(clips.map(clip => clip.id)).size, clips.length);
   for (const clip of clips) {
@@ -22,6 +22,25 @@ test('the real annotations provide all eight patterns and exact 15-second clip w
     assert.ok(clip.players.length > 0);
     if (clip.type === 'third-man') assert.equal(clip.players.length, 3);
   }
+});
+
+test('direct long passes include failed attempts and apply the criteria at release', () => {
+  const pass = {
+    event_type:'player_possession', event_id:'1', frame_start:'100', frame_end:'110', period:'1',
+    team_id:'1', player_id:'10', player_targeted_id:'11', end_type:'pass', pass_outcome:'unsuccessful',
+    third_start:'defensive_third', third_end:'defensive_third', x_end:'-40', y_end:'0',
+    player_targeted_x_pass:'-10', player_targeted_y_pass:'0', player_targeted_position:'CF',
+  };
+  const bounds = new Map([[1, { start:0, end:400 }]]);
+  const direct = overrides => classifyPatterns([{ ...pass, ...overrides }], bounds, 1)
+    .filter(clip => clip.type === 'direct-long-pass');
+  const [clip] = direct({});
+  assert.deepEqual(clip.players, [10, 11]);
+  assert.equal(clip.first, 110);
+  for (const overrides of [
+    { third_end:'middle_third' }, { player_targeted_x_pass:'-11' }, { player_targeted_x_pass:'-75' },
+    { player_targeted_y_pass:'31' }, { player_targeted_position:'CB' },
+  ]) assert.equal(direct(overrides).length, 0);
 });
 
 test('response samples use carry-aware protection, extended danger and ball EPV', async () => {

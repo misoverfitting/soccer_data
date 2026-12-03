@@ -4,7 +4,7 @@ import { parseCsv } from './csv.mjs';
 
 export const patternTypes = [
   ['behind', 'Off the ball run'], ['overlap', 'Overlap'], ['underlap', 'Underlap'],
-  ['line-pass', 'Line breaking pass'], ['carry', 'Defender beating carries'],
+  ['line-pass', 'Line breaking pass'], ['direct-long-pass', 'Direct long pass'], ['carry', 'Defender beating carries'],
   ['cutback', 'Cutback'], ['one-two', '1-2s'], ['third-man', 'Third man runs'],
 ];
 
@@ -15,6 +15,15 @@ const end = row => number(row.frame_end);
 const advance = row => number(row.x_end) - number(row.x_start);
 const option = row => ['predicted_passing_option', 'passing_option_at_start', 'targeted', 'received'].some(key => yes(row[key]));
 const forwardPass = row => number(row.player_targeted_x_reception || row.player_targeted_x_pass) > number(row.x_end);
+const forwards = new Set(['CF', 'LF', 'RF', 'LW', 'RW', 'LM', 'RM']);
+function directLongPass(row) {
+  if (row.end_type !== 'pass' || (row.third_end || row.third_start) !== 'defensive_third'
+      || !row.player_targeted_id || !forwards.has(row.player_targeted_position)) return false;
+  const dx = number(row.player_targeted_x_pass) - number(row.x_end);
+  const dy = number(row.player_targeted_y_pass) - number(row.y_end);
+  // Match main's forward cone of 45 degrees either side of the attacking axis.
+  return dx > 0 && Math.abs(dy) <= dx && Math.hypot(dx, dy) >= 30;
+}
 const breaksLine = row => forwardPass(row) && row.furthest_line_break_type === 'through';
 function clockAt(row, frame) {
   const components = row.time_start?.split(':').map(Number) ?? [];
@@ -95,6 +104,11 @@ export function classifyPatterns(events, bounds, match) {
       && (yes(row.beaten_by_possession) || yes(row.beaten_by_movement)))) {
       add('carry', a, start(a), end(a), [a.player_id]);
     }
+    if (directLongPass(a)) {
+      const flightEnd = b?.period === a.period && start(b) >= end(a) && start(b) - end(a) <= 50
+        ? start(b) : end(a) + 10;
+      add('direct-long-pass', a, end(a), flightEnd, [a.player_id, a.player_targeted_id]);
+    }
     if (!completedPass(a, b)) continue;
     if (breaksLine(a)) add('line-pass', a, end(a), start(b), [a.player_id, b.player_id]);
     if (!completedPass(b, c) || end(b) - start(b) > 30) continue;
@@ -118,7 +132,7 @@ export function classifyPatterns(events, bounds, match) {
 
 const eventColumns = new Set(`event_id event_type event_subtype frame_start frame_end period team_id team_shortname time_start
  team_in_possession_phase_type phase_index end_type pass_outcome player_id player_targeted_id player_targeted_x_reception
- player_targeted_x_pass furthest_line_break_type x_start x_end y_start predicted_passing_option passing_option_at_start targeted
+ player_targeted_x_pass player_targeted_y_pass player_targeted_position third_start third_end furthest_line_break_type x_start x_end y_start y_end predicted_passing_option passing_option_at_start targeted
  received associated_player_possession_event_id player_in_possession_x_start player_in_possession_y_start player_in_possession_id
  break_defensive_line last_defensive_line_x_start last_defensive_line_x_end interplayer_distance_min carry beaten_by_possession
  beaten_by_movement give_and_go speed_avg`.split(/\s+/));

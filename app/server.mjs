@@ -1,10 +1,12 @@
 import http from 'node:http';
 import {passingData} from './passing-data.mjs';
+import {attackingPatternCatalogue} from './attacking-patterns.mjs';
 import {readFile, readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const cache=new Map();
+let patterns;
 const catalogue=JSON.parse(await readFile(path.join(root,'app/chance-catalogue.json'),'utf8'));
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 async function clip(id,start,count,end=null,period=null){
@@ -19,6 +21,10 @@ async function clip(id,start,count,end=null,period=null){
 export const server=http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname==='/health')return json(res,200,{status:'ok'});
+ if(url.pathname==='/api/attacking-patterns'){
+  patterns??=attackingPatternCatalogue(root).catch(error=>{patterns=null;throw error;});
+  return json(res,200,await patterns);
+ }
  if(url.pathname==='/api/matches') {const dirs=await readdir(path.join(root,'data/matches'));const matches=await Promise.all(dirs.filter(x=>/^\d+$/.test(x)).map(async id=>{const m=JSON.parse(await readFile(path.join(root,`data/matches/${id}/${id}_match.json`),'utf8'));return {id:m.id,label:`${m.home_team.name} vs ${m.away_team.name}`,date:m.date_time};}));return json(res,200,matches);}
  const match=url.pathname.match(/^\/api\/matches\/(\d+)\/(metadata|phases|chances|clip|passing)$/);
  if(match){const [,id,kind]=match;const ids=await readdir(path.join(root,'data/matches'));if(!ids.includes(id))return json(res,404,{error:'Unknown match'});
@@ -31,7 +37,7 @@ export const server=http.createServer(async(req,res)=>{try{
  const end=url.searchParams.has('end')?Number(url.searchParams.get('end')):null,period=url.searchParams.has('period')?Number(url.searchParams.get('period')):null;
  if(end!=null&&(!Number.isInteger(end)||end<start||end-start>=600)||period!=null&&![1,2].includes(period))return json(res,400,{error:'Invalid clip end or period'});
  return json(res,200,await clip(id,start,count,end,period));}
- const files={'/':'index.html','/style.css':'style.css','/client.js':'client.js','/geometry.js':'geometry.js','/danger.js':'danger.js','/access.js':'access.js','/passing.js':'passing.js','/integrity.js':'integrity.js','/defensive-position-optimizer.js':'defensive-position-optimizer.js','/optimizer-scene.js':'optimizer-scene.js','/optimizer-path.js':'optimizer-path.js','/optimizer-worker.js':'optimizer-worker.js','/blame.js':'blame.js','/markov.js':'markov.js','/markov-fit.json':'markov-fit.json','/spatial-markov.js':'spatial-markov.js','/spatial-markov-view.js':'spatial-markov-view.js','/spatial-markov-fit.json':'spatial-markov-fit.json','/grid-markov.js':'grid-markov.js','/grid-markov-view.js':'grid-markov-view.js','/grid-markov-fit.json':'grid-markov-fit.json','/joint-markov.js':'joint-markov.js','/joint-markov-view.js':'joint-markov-view.js','/joint-markov-fit.json':'joint-markov-fit.json','/pass-value.js':'pass-value.js','/pass-value-view.js':'pass-value-view.js','/pass-value-fit.json':'pass-value-fit.json','/settings-help.js':'settings-help.js','/layout.js':'layout.js','/pass-playback.js':'pass-playback.js','/possession.js':'possession.js','/d3-delaunay.min.js':'d3-delaunay.min.js','/demo.json':'demo.json'};
+ const files={'/':'index.html','/style.css':'style.css','/client.js':'client.js','/geometry.js':'geometry.js','/danger.js':'danger.js','/access.js':'access.js','/passing.js':'passing.js','/integrity.js':'integrity.js','/defensive-position-optimizer.js':'defensive-position-optimizer.js','/optimizer-scene.js':'optimizer-scene.js','/optimizer-path.js':'optimizer-path.js','/optimizer-worker.js':'optimizer-worker.js','/response-metrics.js':'response-metrics.js','/blame.js':'blame.js','/markov.js':'markov.js','/markov-fit.json':'markov-fit.json','/spatial-markov.js':'spatial-markov.js','/spatial-markov-view.js':'spatial-markov-view.js','/spatial-markov-fit.json':'spatial-markov-fit.json','/grid-markov.js':'grid-markov.js','/grid-markov-view.js':'grid-markov-view.js','/grid-markov-fit.json':'grid-markov-fit.json','/joint-markov.js':'joint-markov.js','/joint-markov-view.js':'joint-markov-view.js','/joint-markov-fit.json':'joint-markov-fit.json','/pass-value.js':'pass-value.js','/pass-value-view.js':'pass-value-view.js','/pass-value-fit.json':'pass-value-fit.json','/settings-help.js':'settings-help.js','/layout.js':'layout.js','/pass-playback.js':'pass-playback.js','/possession.js':'possession.js','/d3-delaunay.min.js':'d3-delaunay.min.js','/demo.json':'demo.json'};
  const file=files[url.pathname];if(!file)return json(res,404,{error:'Not found'});
  const content=await readFile(path.join(root,'app/public',file));res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'application/json','X-Content-Type-Options':'nosniff'});res.end(content);
  }catch(error){console.error(error.message);json(res,502,{error:error.message});}});

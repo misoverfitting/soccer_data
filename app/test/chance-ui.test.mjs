@@ -22,6 +22,9 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const demo=JSON.parse(await readFile(new URL('../public/demo.json',import.meta.url),'utf8'));
  const catalogue=JSON.parse(await readFile(new URL('../chance-catalogue.json',import.meta.url),'utf8'));
  const chances=catalogue.matches['1886347'];
+ const responseClip={id:'test-behind',type:'behind',match:1886347,period:2,start:200,end:349,
+  first:210,last:220,team:demo.metadata.away_team.id,teamName:'Away',time:'00:20',players:[demo.metadata.players[0].id]};
+ const responseOverlap={...responseClip,id:'test-overlap',type:'overlap',start:300,end:449,first:310,last:320};
  const requests=[],els=new Map(),classes=new Set(),events=new Map();
  const paint=[];
  const context2d=new Proxy({},{get:(context,name)=>(...args)=>paint.push({name,args,alpha:context.globalAlpha,strokeStyle:context.strokeStyle,fillStyle:context.fillStyle})});
@@ -29,7 +32,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  const jobs=[];
  let annotatedPasses=[];
  const sandbox={...optimizer,...optimizerPath,Worker:class{constructor(url){this.url=url;jobs.push(this);}postMessage(data){this.data=data;}terminate(){this.terminated=true;}},...geometry,...danger,...access,...possession,...passing,...integrity,...passPlayback,...help,...layout,setTimeout,clearTimeout,ImageData:class {constructor(data,width,height){Object.assign(this,{data,width,height});}},devicePixelRatio:3,performance:{now:()=>0},requestAnimationFrame(){},window:{matchMedia:()=>({matches:mobile}),addEventListener(k,fn){events.set(k,fn);}},document:{createElement:()=>element('offscreen'),addEventListener(){},getElementById:element,body:{classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k),contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}}},Option:class{constructor(text,value){this.textContent=text;this.value=value;}},fetch:async url=>{
- requests.push(url);let data;if(url==='/demo.json')data=demo;else if(url==='/api/matches')data=[{id:1886347,label:'Test match'}];else if(url.endsWith('/passing'))data={valueModel:JSON.parse(await readFile(new URL('../../notebooks/fitted/value_model.json',import.meta.url),'utf8')),options:[],passes:[],settings:JSON.parse(await readFile(new URL('../../notebooks/fitted/pitch_control_settings.json',import.meta.url),'utf8')).settings,physical:Object.fromEntries(demo.metadata.players.map(p=>[p.id,{vmax:8,amax:5}])),runs:[]};else if(url.endsWith('/metadata'))data=demo.metadata;else if(url.endsWith('/phases'))data=[];else if(url.endsWith('/chances'))data={chances};else if(url.includes('/clip?')){const u=new URL(url,'http://test'),start=Number(u.searchParams.get('start'));data=demo.frames.slice(0,281).map((f,i)=>({...f,frame:start+i,period:2}));}else throw Error(url);return {ok:true,json:async()=>data};}};
+ requests.push(url);let data;if(url==='/demo.json')data=demo;else if(url==='/api/attacking-patterns')data={types:[['behind','Off the ball run'],['overlap','Overlap']],clips:[responseClip,responseOverlap]};else if(url==='/api/matches')data=[{id:1886347,label:'Test match'}];else if(url.endsWith('/passing'))data={valueModel:JSON.parse(await readFile(new URL('../../notebooks/fitted/value_model.json',import.meta.url),'utf8')),options:[],passes:[],settings:JSON.parse(await readFile(new URL('../../notebooks/fitted/pitch_control_settings.json',import.meta.url),'utf8')).settings,physical:Object.fromEntries(demo.metadata.players.map(p=>[p.id,{vmax:8,amax:5}])),runs:[]};else if(url.endsWith('/metadata'))data=demo.metadata;else if(url.endsWith('/phases'))data=[];else if(url.endsWith('/chances'))data={chances};else if(url.includes('/clip?')){const u=new URL(url,'http://test'),start=Number(u.searchParams.get('start'));data=demo.frames.slice(0,u.searchParams.get('count')==='150'?150:281).map((f,i)=>({...f,frame:start+i,period:2}));}else throw Error(url);return {ok:true,json:async()=>data};}};
  vm.runInNewContext(await readFile(new URL('../public/d3-delaunay.min.js',import.meta.url),'utf8'),sandbox);
  Object.assign(sandbox,spatialMarkov,gridMarkov,jointMarkov,passValue,blame);
  let animation, now=0;
@@ -61,7 +64,29 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  sandbox.createPassValueView=vm.runInNewContext(`(()=>{${passView}\nreturn createPassValueView;})()`,sandbox);
  const client=(await readFile(new URL('../public/client.js',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'');
  await vm.runInNewContext(`(async()=>{${client}\n})()`,sandbox);
- assert.equal(element('viewBlame')['aria-pressed'],'true','Deduce blame starts selected');
+ assert.equal(element('viewResponses')['aria-pressed'],'true','Defensive Responses starts selected');
+ assert.equal(element('viewBlame')['aria-pressed'],'false');
+ assert.equal(element('responsePattern').value,'behind');
+ assert.equal(element('responseClip').value,responseClip.id);
+ assert.equal(element('responseCharts').hidden,false);
+ assert.equal(element('optimizerControls').hidden,true);
+ const responseJob=jobs.at(-1);
+ assert.equal(responseJob.data.response.frames.length,150);
+ assert.equal(responseJob.data.response.frames[10].frame,responseClip.first);
+ assert.equal(responseJob.data.response.frames.at(-1).frame,responseClip.end);
+ responseJob.onmessage({data:{second:0,values:{integrity:0.7,danger:0.2,epv:0.03}}});
+ for(const [id,title,score] of [['responseIntegrity','Integrity',0.7],['responseDanger','Danger',0.2],['responseEpv','EPV',0.03]]){
+  assert.equal(element(id)['aria-label'],`${title} at 0 s: ${score.toFixed(3)}`);
+ }
+ assert.ok(paint.slice(-250).some(call=>call.name==='stroke'&&call.strokeStyle==='#ffda39'),
+  'the pattern participant is ringed in gold');
+ element('responsePattern').value='overlap';
+ await element('responsePattern').onchange();
+ assert.equal(element('responseClip').value,responseOverlap.id);
+ assert.equal(jobs.at(-1).data.response.clip.id,responseOverlap.id);
+ element('viewBlame').onclick();
+ await element('chance').onchange();
+ assert.equal(element('viewBlame')['aria-pressed'],'true');
  assert.equal(element('viewMarkov')['aria-pressed'],'false');
  assert.equal(element('viewOptimizer')['aria-pressed'],'false');
  assert.equal(element('blameResults').hidden,false);
@@ -95,7 +120,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.equal(element('tileInspector').hidden,false);
  element('help-viewIntegrity').onpointerenter({pointerType:'mouse'});assert.equal(element('settingTooltip').popOpen,false,'no right-toggle tooltip while unselected');
  assert.equal(element('chance').value,chances.find(c=>c.highDanger).id);
- assert.equal(requests.filter(r=>r.includes('/clip?')).length,1);
+ assert.equal(requests.filter(r=>r.includes('/clip?')).length,3);
  assert.equal(requests.includes('/demo.json'),false,'default startup must not fetch or render the old demo');
  element('scrub').value=demo.frames.findIndex(f=>f.possession?.player_id!=null);element('scrub').oninput();
  const overlayPaint=paint.findLastIndex(c=>c.name==='drawImage');
@@ -125,7 +150,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
 
  assert.equal(element('chance').options.length,1+chances.filter(c=>c.highDanger).length);
  const goal=chances.find(c=>c.outcome==='goal');element('chance').value=goal.id;await element('chance').onchange();
- const req=requests.find(r=>r.includes('/clip?'));assert.ok(req.includes(`end=${goal.endFrame}`));assert.ok(req.includes('period=2'));assert.equal(element('jumpShot').hidden,false);assert.match(element('chanceStage').textContent,/20.0 s before/);
+ const req=requests.findLast(r=>r.includes('/clip?'));assert.ok(req.includes(`end=${goal.endFrame}`));assert.ok(req.includes('period=2'));assert.equal(element('jumpShot').hidden,false);assert.match(element('chanceStage').textContent,/20.0 s before/);
  element('jumpShot').onclick();assert.equal(element('frame').textContent,goal.anchorFrame);assert.match(element('chanceStage').textContent,/0.0 s after/);
  element('colour').value='access';element('colour').onchange();assert.match(element('fillLegend').textContent,/Ball access/);
  element('mode').value='voronoi';element('mode').onchange();assert.match(element('fillLegend').textContent,/Ball access/);

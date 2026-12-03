@@ -1,3 +1,4 @@
+import { responseScores } from './response-metrics.js';
 import { optimizeDefense } from './defensive-position-optimizer.js';
 
 function solve(scene, fitted, individual) {
@@ -6,8 +7,15 @@ function solve(scene, fitted, individual) {
   return individual ? result : result[direction];
 }
 
-self.onmessage = ({ data: { scene, scenes, fitted, individual } }) => {
+self.onmessage = ({ data: { scene, scenes, fitted, individual, response } }) => {
   try {
+    if (response) {
+      const { frames, meta, clip } = response;
+      const metrics = responseScores(frames, meta, fitted, clip, (second, values) =>
+        self.postMessage({ second, values }));
+      self.postMessage({ metrics });
+      return;
+    }
     if (!scenes) {
       self.postMessage({ result: solve(scene, fitted) });
       return;

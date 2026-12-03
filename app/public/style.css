@@ -213,3 +213,17 @@ body.pitch-focus{overflow:hidden}
 #blameImpact::first-line{font-weight:700;color:#ffda39}
 @media(max-width:900px){.blame-view #controls{display:block}}
 @media(max-width:600px){.view-switch{max-width:100%}.view-toggle{flex-wrap:wrap}}
+
+.responses-view .clip-actions,.responses-view #chancePanel,.responses-view #clipDetails,
+.responses-view #chanceStage,.responses-view #jumpShot,.responses-view .disclosure-triangle{display:none}
+.responses-view #pitch,.responses-view #toggleDanger:disabled{cursor:default}
+.responses-view #toggleDanger:disabled{opacity:1}
+#responseStatus:empty{display:none}
+#responseSettings label{margin-bottom:0}
+#responseCharts{padding:16px 18px 10px;border-top:1px solid #293a41}
+#responseCharts h2{margin:0 0 4px}
+#responseCharts canvas{height:clamp(135px,18vh,195px);aspect-ratio:auto;cursor:default}
+@media(max-width:900px){.responses-view #controls{display:block}}
+@media(min-width:901px){
+ .responses-view main{--optimizer-charts-min:275px;grid-template-columns:minmax(var(--optimizer-charts-min),1fr) minmax(0,var(--optimizer-viewer-width,1fr));column-gap:20px;padding-right:clamp(12px,1.5vw,24px)}
+}

@@ -186,7 +186,7 @@ function distanceLabel(second, measurement, countLabel) {
     : `${second} s · Comparison unavailable`;
 }
 
-export function drawPathChart(canvas, path, elapsed, title, { field, countLabel, alignment = false, secondsLabel = false } = {}) {
+export function drawPathChart(canvas, path, elapsed, title, { field, countLabel, alignment = false, secondsLabel = false, showFullSeries = false } = {}) {
   const bars = Boolean(field);
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return;
@@ -222,7 +222,7 @@ export function drawPathChart(canvas, path, elapsed, title, { field, countLabel,
   if (secondsLabel) ctx.fillText('Seconds', (left + right) / 2, height - 5);
 
   let previous = null;
-  for (let i = 0; i <= elapsed; i++) {
+  for (let i = 0; i <= (showFullSeries ? path.length - 1 : elapsed); i++) {
     const value = values[i];
     const measurement = path[i][field];
     if (!Number.isFinite(value)) {
@@ -251,12 +251,19 @@ export function drawPathChart(canvas, path, elapsed, title, { field, countLabel,
       previous = value;
     }
   }
+  if (showFullSeries) {
+    ctx.strokeStyle = '#ffda39';
+    ctx.beginPath();
+    ctx.moveTo(x(elapsed), top);
+    ctx.lineTo(x(elapsed), bottom);
+    ctx.stroke();
+  }
   const labelAt = second => bars
     ? `${title} · ${distanceLabel(second, path[second][field], countLabel)}`
     : `${title} at ${second} s: ${Number.isFinite(values[second]) ? values[second].toFixed(3) : 'unavailable'}`;
   canvas.onpointermove = ({ offsetX }) => {
     const second = Math.floor((offsetX - left) / step);
-    canvas.title = second >= 0 && second <= elapsed ? labelAt(second) : '';
+    canvas.title = second >= 0 && second <= (showFullSeries ? path.length - 1 : elapsed) ? labelAt(second) : '';
   };
   const label = labelAt(elapsed);
   canvas.setAttribute('aria-label', label);

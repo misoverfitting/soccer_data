@@ -21,6 +21,11 @@ export function assignment(cost){
  return p.flatMap((row,col)=>row>0&&row<=rows&&col>0&&col<=cols?[[row-1,col-1]]:[]);
 }
 
+// Danger, extended (defensive_shape_integrity.ipynb Section 8f, danger_ext → free_top2_3s): the two most dangerous
+// attackers the defence has left free, 3 s ahead. Section 8d's original score is {ahead:1, top:1}.
+export const FREE_DANGER={ahead:3,top:2};
+const HALF_L=52.5,HALF_W=34;   // the notebook's standard grid, used for every match
+
 export function buildIntegrity(frame,before,after,meta,data){
  const base=buildPassing(frame,before,after,meta,data);if(base.reason)return base;
  const vm=data.valueModel;if(!vm)return {...base,reason:'Fitted value model unavailable'};
@@ -55,6 +60,54 @@ export function buildIntegrity(frame,before,after,meta,data){
   const loft=d>15?s.LOFT_CONTROL*controlAt(ta,td,tl):0;
   return Math.max(ground,loft);
  };
+ // ---- Carries (notebook Section 4c, carry_options; same steps as the model viewer's v3) ----
+ // The player on the ball: whoever SkillCorner's player-possession events put on the ball at this frame, otherwise
+ // the attacker within 1.5 m of the ball, otherwise nobody (no carries, e.g. while a pass is in flight).
+ const cm=data.carryModel??null;
+ const carrier=(()=>{
+  if(!cm)return null;
+  const held=(data.onBall??[]).find(r=>r.period===frame.period&&r.start<=frame.frame&&frame.frame<=r.end&&r.team===team);
+  const holder=held&&attackers.find(p=>p.player_id===held.player_id);
+  if(holder)return holder;
+  let best=null,bestDistance=cm.ball_dist_m;
+  for(const p of attackers){const d=distance(p,ball);if(d<=bestDistance){bestDistance=d;best=p;}}
+  return best;
+ })();
+ const NX=vm.V_loc[0].length,NY=vm.V_loc.length;
+ const cellIndex=q=>clamp(roundEven(q.y*flip-vm.grid_y0),0,NY-1)*NX+clamp(roundEven(q.x*flip-vm.grid_x0),0,NX-1);
+ const defenderTimes=new Map();   // each defender's arrival time at a notebook grid cell, computed once per cell
+ function cellTimes(c){
+  let t=defenderTimes.get(c);
+  if(!t){const q={x:(vm.grid_x0+c%NX)*flip,y:(vm.grid_y0+Math.floor(c/NX))*flip};t=defenders.map(p=>arrival(p,q));defenderTimes.set(c,t);}
+  return t;
+ }
+ const carryRun=carrier&&(()=>{
+  const vmax=carrier.vmax*cm.carry_speed,amax=carrier.amax*s.ACC_SCALE,dAcc=vmax*vmax/(2*amax);
+  const speed=Math.hypot(carrier.vx,carrier.vy),fx=speed>1.5?carrier.vx/(speed+1e-9):0,fy=speed>1.5?carrier.vy/(speed+1e-9):0;   // as in the fit: no facing when standing
+  return q=>{   // the carrier's time to q: no reaction delay, slower with the ball, plus the turn
+   const dx=q.x-carrier.x,dy=q.y-carrier.y,d=Math.hypot(dx,dy);
+   let t=d<dAcc?Math.sqrt(2*d/amax):vmax/amax+(d-dAcc)/vmax;
+   if(d>1)t+=Math.acos(clamp((dx*fx+dy*fy)/(d+1e-9),-1,1))/s.OMEGA;
+   return t;
+  };
+ })();
+ // P_keep for a straight carry to q, and its gain: P_keep·V − (1 − P_keep)·V_opp(where it is lost) − V(ball).
+ // The risk per second is BASE + RATE·Σ_defenders σ(k·(MARGIN − (t_defender + DEF_DELAY − t_carrier))) at 11 checkpoints.
+ // Returns null with nobody on the ball, and keep 0 / gain −∞ beyond the longest real carries.
+ function carryAt(q,value){
+  if(!carryRun)return null;
+  const H=cm.hazard,kH=Math.PI/(Math.sqrt(3)*H.SIGMA),F=cm.fracs,J=F.length;
+  const point=f=>({x:carrier.x+f*(q.x-carrier.x),y:carrier.y+f*(q.y-carrier.y)});
+  const tc=F.map(f=>carryRun(point(f)));
+  if(tc[J-1]>cm.max_duration_s)return {keep:0,gain:-Infinity,reachable:false};
+  const lambda=F.map((f,j)=>H.BASE+H.RATE*cellTimes(cellIndex(point(f))).reduce((sum,t)=>sum+sigmoid(kH*(H.MARGIN-(t+cm.def_delay-tc[j]))),0));
+  const seg=[0];let hazard=0;
+  for(let j=1;j<J;j++){seg[j]=.5*(lambda[j]+lambda[j-1])*Math.max(0,tc[j]-tc[j-1]);hazard+=seg[j];}
+  let lost=0;
+  for(let j=1;j<J;j++){const m=point(.5*(F[j]+F[j-1]));lost+=seg[j]/(hazard+1e-12)*location({x:-m.x,y:-m.y});}
+  const keep=Math.exp(-hazard);
+  return {keep,gain:keep*value-(1-keep)*lost-ballValue,reachable:true};
+ }
  function evaluate(q,receiver=null,receiverTime=null){
   const times=new Map(players.map(p=>[p.player_id,arrival(p,q)]));
   if(receiver&&receiverTime!=null){const raw=times.get(receiver.player_id);times.set(receiver.player_id,Math.min(raw,receiverTime+(1-s.RUN_CREDIT)*Math.max(0,raw-receiverTime)));}
@@ -63,7 +116,11 @@ export function buildIntegrity(frame,before,after,meta,data){
   let interception=0;
   for(let j=0;j<8;j++){const f=.15+j*.75/7;if(d*f<=2)continue;const pt={x:ball.x+(q.x-ball.x)*f,y:ball.y+(q.y-ball.y)*f};interception=Math.max(interception,sigmoid(k*(d*f/s.V_BALL-Math.min(...defenders.map(p=>arrival(p,pt))))));}
   const success=successAt(control,interception,ta,td,d),value=context(q,times),opponentValue=location({x:-q.x,y:-q.y});
-  return {control,success,value,td,interception,gain:success*value-(1-success)*opponentValue-ballValue,receiverSuccess:receiver?base.at(receiver,q):null};
+  const gainPass=success*value-(1-success)*opponentValue-ballValue;
+  // A spot evaluated for a named receiver is a pass to them; otherwise the ball can also be carried there (v3).
+  const carry=receiver?null:carryAt(q,value),keep=carry?carry.keep:0,gainCarry=carry?carry.gain:-Infinity;
+  return {control,success,value,td,interception,gainPass,keep,gainCarry,carryReachable:Boolean(carry?.reachable),
+   gain:Math.max(gainPass,gainCarry),reach:Math.max(success,keep),receiverSuccess:receiver?base.at(receiver,q):null};
  }
  // Candidate endpoints recur across the one-second search. For stationary
  // optimizer snapshots, cache each defender's arrival probabilities by endpoint.
@@ -136,6 +193,32 @@ export function buildIntegrity(frame,before,after,meta,data){
    return danger?peak:denied/total;
   };
  }
+ // Context value of the notebook grid cell containing q (the notebook reads v_ctx from its grid with grid_index).
+ function cellValue(q){
+  const ix=clamp(roundEven(q.x*flip-vm.grid_x0),0,vm.V_loc[0].length-1),iy=clamp(roundEven(q.y*flip-vm.grid_y0),0,vm.V_loc.length-1);
+  return context({x:(vm.grid_x0+ix)*flip,y:(vm.grid_y0+iy)*flip});
+ }
+ // Free-attacker danger: each outfield attacker except the one nearest the ball is projected `ahead` seconds
+ // (position + velocity); outfield defenders are assigned one attacker each (minimum total arrival time); an attacker
+ // is covered if their defender arrives within ball travel + 1 s, halved if not goal-side. Share = V_ctx × (1 − covered);
+ // danger = the sum of the `top` largest shares. Returns {danger, who (most dangerous first), list}.
+ function freeDanger({ahead=FREE_DANGER.ahead,top=FREE_DANGER.top}={}){
+  const keeper=p=>roster.get(p.player_id)?.player_role?.name==='Goalkeeper';
+  const atts=attackers.filter(p=>!keeper(p)),defs=defenders.filter(p=>!keeper(p));
+  if(!atts.length)return {danger:NaN,who:[],list:[]};
+  const near=atts.reduce((a,b)=>distance(b,ball)<distance(a,ball)?b:a),targets=atts.filter(p=>p!==near);
+  const pts=targets.map(p=>({x:clamp(p.x+ahead*p.vx,-HALF_L+.5,HALF_L-.5),y:clamp(p.y+ahead*p.vy,-HALF_W+.5,HALF_W-.5)}));
+  const times=defs.map(d=>pts.map(q=>arrival(d,q))),defOf=new Map();
+  if(defs.length&&pts.length)for(const [d,a] of assignment(times))defOf.set(a,d);
+  const list=targets.map((p,a)=>{
+   const q=pts[a],d=defOf.get(a);let covered=0;
+   if(d!=null){const def=defs[d],goalSide=(goal.x-q.x)*(def.x-q.x)+(goal.y-q.y)*(def.y-q.y)>0;
+    covered=sigmoid(k*(distance(q,ball)/s.V_BALL+1-times[d][a]))*(goalSide?1:.5);}
+   return {attacker:p,x:q.x,y:q.y,defender:d!=null?defs[d]:null,covered,share:cellValue(q)*(1-covered)};
+  });
+  const ranked=[...list].sort((a,b)=>b.share-a.share).slice(0,top);
+  return {danger:targets.length?ranked.reduce((sum,m)=>sum+m.share,0):NaN,who:ranked,list};
+ }
  function projectedOption(p,opt=null){
   const run=opt?.run?data.runs.find(r=>r.id===opt.run&&r.end>frame.frame):null;
   const moving=run||Math.hypot(p.vx,p.vy)>2;
@@ -153,19 +236,25 @@ export function buildIntegrity(frame,before,after,meta,data){
   return {options:distinct,source:recorded.length?'recorded passing options':'tracked teammates (option annotations unavailable)'};
  }
  let cachedGrid;
- function grid(){
-  if(cachedGrid)return cachedGrid;
+ function grid({metricsOnly=false}={}){
+  if(cachedGrid)return metricsOnly?{integrity:cachedGrid.integrity}:cachedGrid;
   const width=Math.ceil(meta.pitch_length),height=Math.ceil(meta.pitch_width),cells=[];let deny=0,weight=0,threat=-Infinity;
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-   const q={x:-meta.pitch_length/2+x+.5,y:meta.pitch_width/2-y-.5},v=evaluate(q);
+   const q={x:-meta.pitch_length/2+x+.5,y:meta.pitch_width/2-y-.5};
+   const protectedZone=q.x*flip>=ball.x*flip-5;
+   if(metricsOnly&&!protectedZone)continue;
+   const v=evaluate(q);
+   if(protectedZone){const w=location(q);deny+=w*(1-v.reach);weight+=w;}
+   if(metricsOnly)continue;
    // Receiver-specific pass value retains the halo arrival gate, while the
    // notebook's control, success, net gain and integrity remain unchanged.
    let receiverGain=-Infinity;
    for(const p of base.receivers){const ps=base.at(p,q,{td:v.td,intercept:v.interception});receiverGain=Math.max(receiverGain,ps*v.value-(1-ps)*location({x:-q.x,y:-q.y})-ballValue);}
    cells.push({...q,...v,passValue:receiverGain});threat=Math.max(threat,v.gain);
-   if(q.x*flip>=ball.x*flip-5){const w=location(q);deny+=w*(1-v.success);weight+=w;}
   }
-  cachedGrid={width,height,cells,integrity:weight?deny/weight:null,threat};return cachedGrid;
+  const integrity=weight?deny/weight:null;
+  if(metricsOnly)return {integrity};
+  cachedGrid={width,height,cells,integrity,threat};return cachedGrid;
  }
  function diagnostics(delaunayFactory){
   const g=grid(),d=defenders.filter(p=>roster.get(p.player_id)?.player_role?.name!=='Goalkeeper'),tiles=[],links=[];
@@ -189,7 +278,7 @@ export function buildIntegrity(frame,before,after,meta,data){
   const orientation=d.length?d.reduce((sum,p)=>sum+(1+((ball.x-p.x)*p.fx+(ball.y-p.y)*p.fy)/(distance(ball,p)*Math.hypot(p.fx,p.fy)+1e-9))/2,0)/d.length:null;
   return {tiles,links,marks,marking,nearestMarking,individual,orientation,free:free?roster.get(free.attacker.player_id)?.short_name:null,oldIntegrity:aSum?core.reduce((s,t)=>s+t.strength*t.area,0)/aSum:null,...g};
  }
- return {...base,flip,ballValue,location,context,evaluate,prepareStationaryIntegrity,projectedOption,recommendations,grid,diagnostics};
+ return {...base,flip,ballValue,location,context,evaluate,prepareStationaryIntegrity,freeDanger,carrier,projectedOption,recommendations,grid,diagnostics};
 }
 
 export function integrityColour(value,kind='control'){

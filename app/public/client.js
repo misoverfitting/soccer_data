@@ -183,7 +183,7 @@ function fitPlaybackViewport(){
  if(document.body.classList.contains('pitch-focus')){canvas.style.height='';return;}
  const pitch=canvas.parentElement,transport=$('play').closest('.transport'),style=getComputedStyle(transport);
  const mobile=window.matchMedia('(max-width: 900px)').matches;
- const optimizerLayout=currentView==='optimizer'&&meta&&!mobile;
+ const optimizerLayout=['optimizer','responses'].includes(currentView)&&meta&&!mobile;
  const main=pitch.closest('main');
  let canvasWidth=canvas.getBoundingClientRect().width;
  if(optimizerLayout){
@@ -576,10 +576,14 @@ function drawBlame(frame, px, scale) {
   label.style.opacity = phase.opacity;
  }
  const player = run && frame.player_data?.find(point => point.player_id === run.id);
+ drawGoldRing(player, px, ringRadius);
+}
+
+function drawGoldRing(player, px, radius) {
  if (!Number.isFinite(player?.x) || !Number.isFinite(player?.y)) return;
  ctx.save();
  ctx.beginPath();
- ctx.arc(...px(player.x,player.y),ringRadius,0,Math.PI*2);
+ ctx.arc(...px(player.x,player.y),radius,0,Math.PI*2);
  ctx.strokeStyle='#102321';
  ctx.lineWidth=6;
  ctx.stroke();
@@ -589,6 +593,124 @@ function drawBlame(frame, px, scale) {
  ctx.restore();
 }
 
+let responseCatalogue, responseCatalogueRequest, responseState;
+const responseMetrics = [
+ ['integrity','Integrity','responseIntegrity'],
+ ['danger','Danger','responseDanger'],
+ ['epv','EPV','responseEpv'],
+];
+
+function setResponseClips() {
+ const clips = responseCatalogue.clips.filter(clip => clip.type === $('responsePattern').value);
+ const picker = $('responseClip');
+ picker.replaceChildren(...clips.map(clip =>
+  new Option(`P${clip.period} ${clip.time} · ${clip.teamName} · Match ${clip.match}`, clip.id)));
+ picker.disabled = !clips.length;
+ const preferred = clips.find(clip => clip.match === Number($('match').value));
+ if (preferred) picker.value = preferred.id;
+ if (!clips.length) $('responseStatus').textContent='No clips were found for this pattern.';
+}
+
+async function openResponses() {
+ if (!responseCatalogue) {
+  $('responseStatus').textContent='Finding attacking patterns…';
+  responseCatalogueRequest ??= get('/api/attacking-patterns').catch(error => {
+   responseCatalogueRequest = null;
+   throw error;
+  });
+  try {
+   const catalogue = await responseCatalogueRequest;
+   if (currentView !== 'responses') return false;
+   responseCatalogue = catalogue;
+   $('responsePattern').replaceChildren(...catalogue.types.map(([key,label])=>new Option(label,key)));
+   $('responsePattern').disabled = !catalogue.types.length;
+   setResponseClips();
+  } catch (error) {
+   $('responseStatus').textContent=error.message;
+   return false;
+  }
+ }
+ return responseState?.frames===frames ? true : loadResponseClip();
+}
+
+async function loadResponseClip() {
+ const clip = responseCatalogue.clips.find(candidate => candidate.id === $('responseClip').value);
+ if (!clip) return false;
+ responseState?.worker?.terminate();
+ const state = responseState = { clip, players:new Set(clip.players), values:Array(15).fill(null) };
+ const token = ++request;
+ clearClipOptimizer();
+ playing=false;
+ $('play').textContent='▶ Play';
+ $('play').disabled=$('scrub').disabled=true;
+ $('responseStatus').textContent='Loading 15-second clip…';
+ draw();
+ const matchUrl = `/api/matches/${clip.match}`;
+ try {
+  const [tracking, metadata, fitted] = await Promise.all([
+   get(`${matchUrl}/clip?start=${clip.start}&count=150&end=${clip.end}&period=${clip.period}`),
+   pendingMeta?.id===clip.match ? pendingMeta : get(`${matchUrl}/metadata`),
+   get(`${matchUrl}/passing`).catch(()=>null),
+  ]);
+  if (responseState!==state||currentView!=='responses'||token!==request) return false;
+  if (!tracking.some(frame => frame.frame>=clip.first && frame.frame<=clip.last)) {
+   throw new Error('Tracking does not cover this pattern. Choose another clip.');
+  }
+  configure(metadata);
+  passingData=fitted;
+  state.frames=tracking;
+  install(tracking);
+  $('responseStatus').textContent=fitted?'Calculating metrics…':'Metric models are unavailable for this clip.';
+  if (!fitted) return true;
+  const worker = state.worker = new Worker('/optimizer-worker.js', {type:'module'});
+  worker.onmessage=({data})=>{
+   if (responseState!==state) return;
+   if (data.second!=null) {
+    state.values[data.second]=data.values;
+   } else {
+    worker.terminate();
+    state.worker=null;
+    $('responseStatus').textContent=data.error??(state.values.some(Boolean)?'':'No tracked attacking possession to score.');
+   }
+   if (currentView==='responses') draw();
+  };
+  worker.onerror=()=>{
+   worker.terminate();
+   state.worker=null;
+   if (responseState===state) $('responseStatus').textContent='The response charts could not be calculated.';
+  };
+  worker.postMessage({ response:{ frames:tracking, meta:metadata, clip }, fitted });
+  return true;
+ } catch (error) {
+  if (responseState===state && currentView==='responses') {
+   $('responseStatus').textContent=error.message;
+   $('play').disabled=$('scrub').disabled=!frames.length;
+  }
+  return state.frames===frames;
+ }
+}
+
+$('responsePattern').onchange=()=>{setResponseClips();return loadResponseClip();};
+$('responseClip').onchange=loadResponseClip;
+
+function drawResponses(frame, px, scale) {
+ const state=responseState;
+ const active=state?.frames===frames;
+ const second=active?Math.max(0,Math.min(14,Math.floor((frame.frame-state.clip.start)/10))):0;
+ for (const [key,title,id] of responseMetrics) {
+  const chart=$(id);
+  chart.hidden=!active;
+  if (!active) continue;
+  const path=state.values.map(values=>({team:state.clip.team,period:state.clip.period,result:{value:values?.[key]}}));
+  drawPathChart(chart,path,second,title,{secondsLabel:true,showFullSeries:true});
+ }
+ if (active&&frame.frame<=state.clip.last+5) {
+  for (const player of frame.player_data??[]) {
+   if (state.players.has(player.player_id)) drawGoldRing(player,px,Math.max(6,scale*1.2)+4);
+  }
+ }
+}
+
 function draw(){
  if (clipOptimizer && clipOptimizer.request !== request) clearClipOptimizer();
  const hideOptimizer=currentView!=='optimizer'||!frames.length;
@@ -596,6 +718,7 @@ function draw(){
  $('optimizerControls').hidden=hideOptimizer||(playing&&!clipOptimizer?.worker);
  const isMarkov=currentView==='markov';
  const isBlame=currentView==='blame';
+ const isResponses=currentView==='responses';
  if (isBlame) syncBlame();
  else $('blameImpact').hidden = true;
  const stateModel=$('markovModel').value;
@@ -614,14 +737,14 @@ function draw(){
   jointMarkovView.render(frames,forecastIndex,meta,$('markovMode').value==='backward',ballForecastPhase(frames[forecastIndex]));
   passValueView.render(frames,index,meta,passingData);
  }
- fitPlaybackViewport();if(!meta||!frames.length)return;const rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);const pixelWidth=Math.round(rect.width*dpr),pixelHeight=Math.round(rect.height*dpr);if(canvas.width!==pixelWidth)canvas.width=pixelWidth;if(canvas.height!==pixelHeight)canvas.height=pixelHeight;ctx.setTransform(dpr,0,0,dpr,0,0);const w=rect.width,h=rect.height,L=meta.pitch_length,W=meta.pitch_width,sidePadding=currentView==='optimizer'?24:48,scale=Math.min((w-sidePadding)/L,(h-40)/W);transform={scale,ox:w/2,oy:h/2};const px=(x,y)=>[w/2+x*scale,h/2-y*scale];
+ fitPlaybackViewport();if(!meta||!frames.length)return;const rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);const pixelWidth=Math.round(rect.width*dpr),pixelHeight=Math.round(rect.height*dpr);if(canvas.width!==pixelWidth)canvas.width=pixelWidth;if(canvas.height!==pixelHeight)canvas.height=pixelHeight;ctx.setTransform(dpr,0,0,dpr,0,0);const w=rect.width,h=rect.height,L=meta.pitch_length,W=meta.pitch_width,sidePadding=currentView==='optimizer'||isResponses?24:48,scale=Math.min((w-sidePadding)/L,(h-40)/W);transform={scale,ox:w/2,oy:h/2};const px=(x,y)=>[w/2+x*scale,h/2-y*scale];
  ctx.fillStyle='#102b29';ctx.fillRect(0,0,w,h);const f=frames[index],isIntegrity=currentView==='integrity',isOptimizer=currentView==='optimizer';
  const snapshot=isOptimizer?optimizerSnapshot(frames,index,meta,passingData?.physical):null;
  const plausible=isOptimizer&&Boolean(clipOptimizer?.stops);
  const optimizerTeam=plausible?'all':snapshot?.team==null?'unknown':String(snapshot.team);
- const points=vertices(f,meta,{team:isBlame?'all':isOptimizer?optimizerTeam:$('team').value,ball:isOptimizer||isBlame||$('ball').checked,detectedOnly:!isOptimizer&&!isBlame&&$('detected').checked});
+ const points=vertices(f,meta,{team:isBlame||isResponses?'all':isOptimizer?optimizerTeam:$('team').value,ball:isOptimizer||isBlame||isResponses||$('ball').checked,detectedOnly:!isOptimizer&&!isBlame&&!isResponses&&$('detected').checked});
  let danger,holdLabel='';
- if(!isOptimizer&&!isMarkov&&!isBlame){
+ if(!isOptimizer&&!isMarkov&&!isBlame&&!isResponses){
  const source=possessionSource(frames,index),calculationIndex=source.index??index;
  const calculationFrame=frames[calculationIndex];
  danger=buildDanger(calculationFrame,frames[calculationIndex-1],meta);
@@ -670,7 +793,7 @@ function draw(){
  }
  }
  ctx.globalAlpha=1;ctx.setLineDash([]);ctx.strokeStyle='#6c9690';ctx.lineWidth=1;ctx.strokeRect(...px(-L/2,W/2),L*scale,W*scale);ctx.beginPath();ctx.moveTo(...px(0,-W/2));ctx.lineTo(...px(0,W/2));ctx.stroke();ctx.beginPath();ctx.arc(...px(0,0),9.15*scale,0,Math.PI*2);ctx.stroke();for(const side of [-1,1]){const x=side<0?-L/2:L/2-16.5;ctx.strokeRect(...px(x,20.16),16.5*scale,40.32*scale);const gx=side<0?-L/2:L/2-5.5;ctx.strokeRect(...px(gx,9.16),5.5*scale,18.32*scale);}
- vertices(f,meta,{team:isOptimizer?optimizerTeam:isIntegrity||isMarkov||isBlame?'all':$('team').value,ball:true,detectedOnly:!isOptimizer&&!isMarkov&&!isBlame&&$('detected').checked}).forEach(p=>{const ball=p.members.some(v=>v.id==='ball');if(ball){drawSoccerBall(...px(p.x,p.y),dangerColour(danger?.current),p.is_detected);return;}ctx.beginPath();ctx.arc(...px(p.x,p.y),Math.max(6,scale*1.2),0,Math.PI*2);ctx.fillStyle=teamColour(p.team);ctx.fill();const showEstimate=!isOptimizer&&!p.is_detected&&$('showEstimates').checked;ctx.strokeStyle=showEstimate?'#ffcc81':'#102321';ctx.setLineDash(showEstimate?[2,2]:[]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);if(!ball){ctx.fillStyle='#ffffff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number??'?',...px(p.x,p.y));}});
+ vertices(f,meta,{team:isOptimizer?optimizerTeam:isIntegrity||isMarkov||isBlame||isResponses?'all':$('team').value,ball:true,detectedOnly:!isOptimizer&&!isMarkov&&!isBlame&&!isResponses&&$('detected').checked}).forEach(p=>{const ball=p.members.some(v=>v.id==='ball');if(ball){drawSoccerBall(...px(p.x,p.y),dangerColour(danger?.current),p.is_detected);return;}ctx.beginPath();ctx.arc(...px(p.x,p.y),Math.max(6,scale*1.2),0,Math.PI*2);ctx.fillStyle=teamColour(p.team);ctx.fill();const showEstimate=!isOptimizer&&!p.is_detected&&$('showEstimates').checked;ctx.strokeStyle=showEstimate?'#ffcc81':'#102321';ctx.setLineDash(showEstimate?[2,2]:[]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);if(!ball){ctx.fillStyle='#ffffff';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.number??'?',...px(p.x,p.y));}});
  if(isOptimizer){
   const result=optimizerControls(f,snapshot);
   if(plausible)drawPlausibleArrows(px);
@@ -678,6 +801,8 @@ function draw(){
   $('teamLegend').textContent=plausible?'Tracked players · gold arrows = recommended moves over the next second'
    :'Tracked attackers · gold rings = optimized defenders · GK = tracked goalkeeper';
   $('fillLegend').textContent='';
+ }else if(isResponses){
+  drawResponses(f,px,scale);
  }else if(isBlame){
   drawBlame(f,px,scale);
   $('teamLegend').textContent='Gold ring = selected player · Gold arrow = recommended movement';
@@ -839,7 +964,7 @@ function tick(now){
    const dt=100/Number($('speed').value);
    if(now-last>=dt){
     const proposed=Math.min(frames.length-1,index+Math.floor((now-last)/dt));
-    const next=['optimizer','blame'].includes(currentView)?{index:proposed,waiting:false}:passPlayback.advance(index,proposed,frames,passingData?.passes??[],now);
+    const next=['optimizer','blame','responses'].includes(currentView)?{index:proposed,waiting:false}:passPlayback.advance(index,proposed,frames,passingData?.passes??[],now);
     index=next.index;last=now;
     if(next.waiting)passPlayback.until=performance.now()+1000;
     if(index===frames.length-1&&!next.waiting){playing=false;$('play').textContent='▶ Replay';}
@@ -862,32 +987,37 @@ function setViewMode(value){
  if(currentView==='tiling')tilingHalos=$('showReceiving').checked;
  if(currentView==='integrity')integrityHalos=$('showReceiving').checked;
  currentView=value;
- const integrity=value==='integrity', optimizer=value==='optimizer', markov=value==='markov', blame=value==='blame';
+ const integrity=value==='integrity', optimizer=value==='optimizer', markov=value==='markov', blame=value==='blame', responses=value==='responses';
  $('viewTiling').setAttribute('aria-pressed',String(value==='tiling'));
  $('viewIntegrity').setAttribute('aria-pressed',String(integrity));
  $('viewOptimizer').setAttribute('aria-pressed',String(optimizer));
+ $('viewResponses').setAttribute('aria-pressed',String(responses));
+ $('responseSettings').hidden=!responses;
+ $('responseCharts').hidden=!responses;
+ if(!responses&&frames.length)$('play').disabled=$('scrub').disabled=false;
  $('viewBlame').setAttribute('aria-pressed',String(blame));
  $('blameResults').hidden=!blame;
- if(blame)$('meshControls').open=true;
+ if(blame||responses)$('meshControls').open=true;
  $('viewMarkov').setAttribute('aria-pressed',String(markov));
  $('markovPanel').hidden=!markov;
- $('tileInspector').hidden=markov||blame;
+ $('tileInspector').hidden=markov||blame||responses;
  $('help-viewIntegrity').hidden=!integrity;
  if(!optimizer)$('showReceiving').checked=integrity?integrityHalos:tilingHalos;
  document.body.classList.toggle('integrity-view',integrity);
  document.body.classList.toggle('optimizer-view',optimizer);
  document.body.classList.toggle('markov-view',markov);
  document.body.classList.toggle('blame-view',blame);
- $('meshSummary').textContent=optimizer||blame?'Settings':'Mesh & colour settings';
- $('meshOptions').hidden=optimizer||markov||blame;
+ document.body.classList.toggle('responses-view',responses);
+ $('meshSummary').textContent=optimizer||blame||responses?'Settings':'Mesh & colour settings';
+ $('meshOptions').hidden=optimizer||markov||blame||responses;
  $('optimizerSettings').hidden=!(optimizer||blame);
  $('optimizerControls').hidden=!optimizer||!frames.length;
  $('tilingSettings').hidden=value!=='tiling';
  $('integritySettings').hidden=!integrity;
- $('toggleDanger').disabled=optimizer||markov||blame;
+ $('toggleDanger').disabled=optimizer||markov||blame||responses;
  $('dangerPanel').hidden=true;
  $('toggleDanger').setAttribute('aria-expanded','false');
- canvas.setAttribute('aria-label',markov||blame?'Pitch showing the selected tracking frame':optimizer?'Pitch showing the attack and any optimized defensive positions':'Interactive pitch: click a triangle to inspect its vertices and area');
+ canvas.setAttribute('aria-label',markov||blame||responses?'Pitch showing the selected tracking frame':optimizer?'Pitch showing the attack and any optimized defensive positions':'Interactive pitch: click a triangle to inspect its vertices and area');
  selected=null;
  $('inspectorTitle').textContent=integrity?'Defensive integrity diagnostics':'Tile inspector';
  $('inspect').textContent='Pause and click a triangle to inspect it.';
@@ -896,6 +1026,7 @@ function setViewMode(value){
 $('viewTiling').onclick=()=>setViewMode('tiling');
 $('viewIntegrity').onclick=()=>setViewMode('integrity');
 $('viewOptimizer').onclick=()=>setViewMode('optimizer');
+$('viewResponses').onclick=()=>{setViewMode('responses');return openResponses();};
 $('viewBlame').onclick=()=>setViewMode('blame');
 $('viewMarkov').onclick=()=>{
  setViewMode('markov');
@@ -926,8 +1057,13 @@ async function startup(){
   $('match').replaceChildren(...matches.map(m=>new Option(m.label,String(m.id))));$('match').value='1886347';
   expected=request+1;await choose();if(request!==expected)return;
   const first=pendingMeta?.id===1886347?chances.find(c=>c.highDanger):null;
+  if(first){$('chance').value=first.id;$('start').value=first.startFrame;}
+  if(currentView==='responses'){
+   const loadedResponse=await openResponses();
+   if(loadedResponse||currentView!=='responses')return;
+   expected=request;
+  }
   if(!first)throw Error('No default high-danger chance available.');
-  $('chance').value=first.id;$('start').value=first.startFrame;
   expected=request+1;const loaded=await loadClip(first,true);if(request!==expected)return;
   if(!loaded)throw Error('The default chance could not be loaded.');
   revealPlayback();
@@ -938,5 +1074,5 @@ async function startup(){
   else $('startupLoading').textContent='Unable to load tracking. Please try Return to bundled demo.';
  }
 }
-setViewMode('blame');
+setViewMode('responses');
 await startup();

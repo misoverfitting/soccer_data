@@ -3,16 +3,17 @@ import glob, numpy as np, pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import roc_auc_score
 W = "play_types/data"                                        # run from notebooks/
-NICE = {"winger_wide_run": "Winger run out wide", "direct_long_pass": "Direct long pass", "fullback_overlap": "Fullback overlap",
-        "fullback_inverted_run": "Fullback inverted run", "line_breaking_pass": "Line-breaking pass",
-        "carry_beats_defender": "Carry that beats a defender", "cutback": "Cutback", "third_man_run": "Third-man run",
-        "not_relevant": "Other"}
+NICE = {"off_ball_run": "Off-the-ball run", "overlap": "Overlap", "underlap": "Underlap",
+        "line_breaking_pass": "Line-breaking pass", "direct_long_pass": "Direct long pass",
+        "defender_beating_carry": "Defender-beating carry", "cutback": "Cutback", "one_two": "1-2",
+        "third_man_run": "Third-man run", "other": "Other"}
+BASE_KIND = {"pass": "pass", "carry": "carry", "run": "run", "pattern": "pass"}   # patterns are compared with ordinary passes
 
 def load():
     A = pd.read_csv(f"{W}/actions_out.csv.gz", low_memory=False)
     S = pd.concat([pd.read_csv(f) for f in glob.glob(f"{W}/scores_*.csv*")], ignore_index=True)
-    S = S.drop_duplicates(["match", "event_id", "kind"])
-    X = S.merge(A, on=["match", "event_id", "kind"], suffixes=("", "_a"))
+    S = S.drop_duplicates("aid")
+    X = S.merge(A, on=["aid", "match"], suffixes=("", "_a"))
     X["dI"], X["dD"], X["dx"] = X.I_b - X.I_a, X.D_b - X.D_a, X.bx_b - X.bx_a
     return A, X
 
@@ -21,11 +22,11 @@ def adjust(X):
     kind, and keep the part ball movement doesn't explain."""
     X = X.copy()
     for k in ["pass", "carry", "run"]:
-        base = X[(X.kind == k) & (X.label == "not_relevant")].dropna(subset=["dI", "dD"])
+        base = X[(X.kind == k) & (X.label == "other")].dropna(subset=["dI", "dD"])
         feats = lambda d: np.column_stack([d.bx_a, d.dx, d.bx_b ** 2, d.by_b.abs(), d.by_a.abs()])
         for v in ["dI", "dD"]:
             lr = LinearRegression().fit(feats(base), base[v])
-            sel = (X.kind == k) & X[v].notna()
+            sel = (X.kind.map(BASE_KIND) == k) & X[v].notna()
             X.loc[sel, v + "_adj"] = X.loc[sel, v] - lr.predict(feats(X[sel]))
     return X
 
@@ -37,7 +38,7 @@ def boot_mean(d, col, B=1000, seed=0):
 
 def effect_table(X):
     rows = []
-    hiD = X[X.label == "not_relevant"].D_b.quantile(0.9); loI = X[X.label == "not_relevant"].I_b.quantile(0.1)
+    hiD = X[X.label == "other"].D_b.quantile(0.9); loI = X[X.label == "other"].I_b.quantile(0.1)
     for (k, lab), d in X.groupby(["kind", "label"]):
         db = d.dropna(subset=["dI_adj", "dD_adj"])
         mI = boot_mean(db, "dI_adj"); mD = boot_mean(db, "dD_adj")
@@ -65,7 +66,7 @@ def names():
 
 def team_table(X, hiD):
     """Per defending team and play type: how often the action ends with high danger, and the danger it adds beyond ball movement."""
-    R = X[X.label != "not_relevant"].copy(); R["hi"] = R.D_b >= hiD
+    R = X[X.label != "other"].copy(); R["hi"] = R.D_b >= hiD
     league = R.groupby("label").agg(lg_hi=("hi", "mean"), lg_dD=("dD_adj", "mean"), lg_shot=("shot10", "mean"), lg_regain=("regain5", "mean"))
     T = R.groupby(["def_team", "label"]).agg(n=("hi", "size"), matches=("match", "nunique"), hi=("hi", "mean"), dD=("dD_adj", "mean"),
                                              dI=("dI_adj", "mean"), shot=("shot10", "mean"), regain=("regain5", "mean")).reset_index()
@@ -81,17 +82,17 @@ def signal_beyond_location(X):
     from sklearn.model_selection import GroupKFold
     def cv_auc(d, y, cols):
         p = np.zeros(len(d)); Xm = d[cols].to_numpy()
-        for tr, te in GroupKFold(5).split(Xm, d[y], d.match):
+        for tr, te in GroupKFold(min(5, d.match.nunique())).split(Xm, d[y], d.match):
             p[te] = LogisticRegression(max_iter=1000).fit(Xm[tr], d[y].iloc[tr]).predict_proba(Xm[te])[:, 1]
         return roc_auc_score(d[y], p)
     rows = []
     for lab, d in [("all", X)] + list(X.groupby("label")):
         r = dict(play="All actions" if lab == "all" else NICE[lab])
         b = X.loc[d.index].dropna(subset=["D_b"]).copy(); b["ax"] = b.by_b.abs(); b["x2"] = b.bx_b ** 2
-        if b.shot10.sum() >= 10:
+        if b.shot10.sum() >= 10 and b.match.nunique() >= 3:
             r.update(n_shot=int(b.shot10.sum()), shot_loc=cv_auc(b, "shot10", ["bx_b", "x2", "ax"]), shot_loc_D=cv_auc(b, "shot10", ["bx_b", "x2", "ax", "D_b"]))
         a = X.loc[d.index].dropna(subset=["I_a"]).copy(); a["ax"] = a.by_a.abs(); a["x2"] = a.bx_a ** 2
-        if a.regain5.sum() >= 10:
+        if a.regain5.sum() >= 10 and a.match.nunique() >= 3:
             r.update(n_regain=int(a.regain5.sum()), regain_loc=cv_auc(a, "regain5", ["bx_a", "x2", "ax"]), regain_loc_I=cv_auc(a, "regain5", ["bx_a", "x2", "ax", "I_a"]))
         rows.append(r)
     return pd.DataFrame(rows)
@@ -99,7 +100,7 @@ def signal_beyond_location(X):
 def defender_table(X, team, hiD, nm, pos):
     """Danger attribution after each play-type action: how often each defender was the one who could have cut danger most,
     against the league rate for defenders in the same position."""
-    R = X[(X.label != "not_relevant") & X.top_def.notna()].copy(); R["hi"] = R.D_b >= hiD
+    R = X[(X.label != "other") & X.top_def.notna()].copy(); R["hi"] = R.D_b >= hiD
     R["pos"] = R.top_def.map(pos)
     # opportunities: actions faced by the defender's team in matches the defender appears in as a top defender at least once
     played = R.groupby("top_def").match.unique()

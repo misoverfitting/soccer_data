@@ -3,7 +3,7 @@ import numpy as np, pandas as pd
 def outcomes(A, e):
     pp = e[e.event_type == "player_possession"].sort_values(["match", "frame_start"])
     out = np.zeros((len(A), 2), bool)
-    end = A.frame_b.fillna(A.frame_end).fillna(A.frame_a).to_numpy()
+    end = A.frame_b.fillna(A.frame_a).to_numpy()
     for m, idx in A.groupby("match").indices.items():
         g = pp[pp.match == m]; fs = g.frame_start.to_numpy(float); fe = g.frame_end.to_numpy(float); tm = g.team_id.to_numpy(); et = g.end_type.to_numpy()
         for i in idx:

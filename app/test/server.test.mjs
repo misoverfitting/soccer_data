@@ -1,5 +1,6 @@
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 process.env.NODE_ENV='test';
 const {server}=await import('../server.mjs');
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -20,26 +21,25 @@ test("passing API supplies fitted settings, physical profiles and runs",async()=
 
 test('pattern insights aggregate the whole category and provide playable examples', async()=>{
  const catalogue=await(await fetch(base+'/api/attacking-patterns')).json();
+ const observations=JSON.parse(await readFile(new URL('../pattern-observations.json',import.meta.url),'utf8'));
+ const metricKeys=['integrity','danger','epv'];
+ const eligible=Object.entries(observations)
+  .filter(([,row])=>metricKeys.every(key=>Number.isFinite(row.before?.[key])&&Number.isFinite(row.after?.[key])))
+  .map(([id])=>id).sort();
+ assert.deepEqual(catalogue.clips.map(clip=>clip.id).sort(),eligible);
+ assert.ok(eligible.length<Object.keys(observations).length);
  const clips=catalogue.clips.filter(clip=>clip.type==='carry');
  const response=await fetch(base+'/api/pattern-insights?type=carry');
  assert.equal(response.status,200);
  const insights=await response.json();
  assert.equal(insights.clips,clips.length);
 
- const metrics=['integrity','danger','epv'];
- for(const metric of metrics){
-  const { n, missingBaseline, missingClip }=insights.metrics[metric];
-  assert.ok(n>0);
-  assert.equal(n+missingBaseline+missingClip,insights.clips);
- }
+ for(const metric of metricKeys) assert.equal(insights.metrics[metric].n,clips.length);
  for(const group of insights.coverage){
   assert.ok(group.clips>0);
   assert.ok(clips.some(clip=>clip.id===group.example));
   assert.ok(group.regain.count<=group.regain.n);
-  for(const metric of metrics){
-   const { n, missingBaseline, missingClip }=group.metrics[metric];
-   assert.equal(n+missingBaseline+missingClip,group.clips);
-  }
+  for(const metric of metricKeys) assert.equal(group.metrics[metric].n,group.clips);
  }
  assert.equal((await fetch(base+'/api/pattern-insights?type=invalid')).status,404);
 });

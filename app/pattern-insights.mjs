@@ -1,6 +1,10 @@
 const metrics = ['integrity', 'danger', 'epv'];
 const finite = Number.isFinite;
 
+export function hasCompletePatternScores(observation) {
+  return metrics.every(key => finite(observation?.before?.[key]) && finite(observation?.after?.[key]));
+}
+
 export function worstResponseScores(samples) {
   return Object.fromEntries(metrics.map(key => {
     const values = samples.map(sample => sample?.[key]).filter(finite);

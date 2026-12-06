@@ -96,7 +96,7 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  assert.equal(element('patternInsights').open,true);
  assert.equal(element('patternInsightsTitle').textContent,'Overlap');
  assert.equal(element('patternInsightsStatus').textContent,'44 clips across 12 matches');
- assert.match(element('patternCoverageNote').textContent,/Integrity used 42 of 44 clips/);
+ assert.match(element('patternCoverageNote').textContent,/All listed clips have all three metric comparisons/);
  assert.equal(element('patternCoverageRows').options[0].children[5].textContent,'40%');
  assert.equal(element('patternMetricRows').options.length,3);
  assert.equal(element('patternCoverageRows').options.length,2);

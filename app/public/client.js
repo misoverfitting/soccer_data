@@ -745,18 +745,7 @@ function renderPatternInsights(data) {
    }),formatPatternRate(group.regain.count,group.regain.n),formatPatternRate(group.shot.count,group.shot.n),example]);
  }));
  const grouped=data.coverage.reduce((count,group)=>count+group.clips,0);
- const missing=responseMetrics.flatMap(([key,title])=>{
-  const metric=data.metrics[key];
-  const groups=data.coverage.filter(group=>group.metrics[key].n<group.clips)
-   .map(group=>`${patternResponseNames[group.key]} ${group.metrics[key].n} of ${group.clips}`);
-  if(metric.n===data.clips&&!groups.length)return [];
-  return [`${title} used ${metric.n} of ${data.clips} clips. ${metric.missingBaseline} lacked a usable pre-move value and ${metric.missingClip} lacked an eligible clip value.`
-   + (groups.length?` Response groups with missing values include ${groups.join(', ')}.`:'')];
- });
- $('patternCoverageNote').textContent=[
-  `Group changes are medians. ${grouped} of ${data.clips} clips had enough tracking to classify the response.`,
-  ...missing,
- ].join(' ');
+ $('patternCoverageNote').textContent=`Group changes are medians. All listed clips have all three metric comparisons. ${grouped} of ${data.clips} clips had enough tracking to classify the response.`;
  $('patternInsightsContent').hidden=false;
 }
 

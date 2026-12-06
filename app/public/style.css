@@ -227,3 +227,15 @@ body.pitch-focus{overflow:hidden}
 @media(min-width:901px){
  .responses-view main{--optimizer-charts-min:275px;grid-template-columns:minmax(var(--optimizer-charts-min),1fr) minmax(0,var(--optimizer-viewer-width,1fr));column-gap:20px;padding-right:clamp(12px,1.5vw,24px)}
 }
+
+#patternInsights{width:min(940px,calc(100% - 24px));max-height:calc(100dvh - 32px);padding:20px;overflow:auto;
+ border:1px solid #46616a;border-radius:12px;background:#142128;color:#e1ecee}
+#patternInsights::backdrop{background:#060e13b8}
+.pattern-insights-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pattern-insights-heading h2{font-size:19px;margin:0}
+.pattern-insights-heading button,#patternInsights td button{width:auto;margin:0}
+.pattern-insights-table{overflow-x:auto}
+#patternInsights table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums;font-size:.85rem}
+#patternInsights th,#patternInsights td{padding:9px 8px;border-bottom:1px solid #34474f}
+#patternInsights td{white-space:nowrap}
+#patternInsights details{margin-top:12px}

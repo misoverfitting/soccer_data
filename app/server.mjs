@@ -1,12 +1,17 @@
 import http from 'node:http';
 import {passingData} from './passing-data.mjs';
-import {attackingPatternCatalogue} from './attacking-patterns.mjs';
+import {attackingPatternCatalogue,patternTypes} from './attacking-patterns.mjs';
+import {summarizePattern} from './pattern-insights.mjs';
 import {readFile, readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const cache=new Map();
-let patterns;
+let patterns, observations;
+function getPatterns(){
+ patterns??=attackingPatternCatalogue(root).catch(error=>{patterns=null;throw error;});
+ return patterns;
+}
 const catalogue=JSON.parse(await readFile(path.join(root,'app/chance-catalogue.json'),'utf8'));
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 async function clip(id,start,count,end=null,period=null){
@@ -22,8 +27,15 @@ export const server=http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname==='/health')return json(res,200,{status:'ok'});
  if(url.pathname==='/api/attacking-patterns'){
-  patterns??=attackingPatternCatalogue(root).catch(error=>{patterns=null;throw error;});
-  return json(res,200,await patterns);
+  return json(res,200,await getPatterns());
+ }
+ if(url.pathname==='/api/pattern-insights'){
+  const type=url.searchParams.get('type');
+  if(!patternTypes.some(([key])=>key===type))return json(res,404,{error:'Unknown attacking pattern'});
+  observations??=readFile(path.join(root,'app/pattern-observations.json'),'utf8').then(JSON.parse)
+   .catch(error=>{observations=null;throw error;});
+  const [{clips},data]=await Promise.all([getPatterns(),observations]);
+  return json(res,200,summarizePattern(clips.filter(clip=>clip.type===type),data));
  }
  if(url.pathname==='/api/matches') {const dirs=await readdir(path.join(root,'data/matches'));const matches=await Promise.all(dirs.filter(x=>/^\d+$/.test(x)).map(async id=>{const m=JSON.parse(await readFile(path.join(root,`data/matches/${id}/${id}_match.json`),'utf8'));return {id:m.id,label:`${m.home_team.name} vs ${m.away_team.name}`,date:m.date_time};}));return json(res,200,matches);}
  const match=url.pathname.match(/^\/api\/matches\/(\d+)\/(metadata|phases|chances|clip|passing)$/);

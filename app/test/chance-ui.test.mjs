@@ -85,6 +85,21 @@ for(const mobile of [false,true])test(`client chance playback and ${mobile?'mobi
  element('responsePattern').value='overlap';
  await element('responsePattern').onchange();
  assert.equal(element('responseClip').value,responseOverlap.id);
+ const metrics=Object.fromEntries(['integrity','danger','epv'].map(key=>[key,{n:42,median:0.003,average:0.004,improved:26}]));
+ const fetchPattern=sandbox.fetch;
+ sandbox.fetch=async url=>url==='/api/pattern-insights?type=overlap'
+  ? {ok:true,json:async()=>({clips:44,matches:12,measured:42,metrics,coverage:[
+   {key:'compacted',clips:30,metrics,regain:{n:30,count:12},shot:{n:30,count:3},example:responseOverlap.id},
+   {key:'stretched',clips:12,metrics,regain:{n:12,count:2},shot:{n:12,count:5},example:null},
+  ]})} : fetchPattern(url);
+ await element('openPatternInsights').onclick();
+ assert.equal(element('patternInsights').open,true);
+ assert.equal(element('patternInsightsTitle').textContent,'Overlap · pattern insights');
+ assert.match(element('patternInsightsStatus').textContent,/44 clips across 12 matches.*42 with scores/);
+ assert.match(element('patternTakeaway').textContent,/40%.*17%/);
+ assert.equal(element('patternMetricRows').options.length,3);
+ assert.equal(element('patternCoverageRows').options.length,2);
+ element('patternInsights').close();
  assert.equal(jobs.at(-1).data.response.clip.id,responseOverlap.id);
  element('viewBlame').onclick();
  await element('chance').onchange();

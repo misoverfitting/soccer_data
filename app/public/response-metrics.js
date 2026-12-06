@@ -7,14 +7,13 @@ export function responseDefendingTeam(meta, clip) {
   return null;
 }
 
-export function responseScores(frames, meta, fitted, clip, onSample = () => {}) {
+export function responseScores(frames, meta, fitted, clip, onSample = () => {}, targets = Array.from({length:15}, (_, second) => clip.start + second * 10)) {
   const roster = new Map(meta.players.map(player => [player.id, player.team_id]));
   const defendingTeam = responseDefendingTeam(meta, clip)?.id;
   const possessionTeams = { 'home team':meta.home_team.id, 'away team':meta.away_team.id };
   const samples = [];
   let index = 0;
-  for (let second = 0; second < 15; second++) {
-    const target = clip.start + second * 10;
+  for (const [second, target] of targets.entries()) {
     while (index + 1 < frames.length && frames[index + 1].frame <= target) index++;
     const frame = frames[index];
     let values = null;

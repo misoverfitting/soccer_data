@@ -17,3 +17,20 @@ test('deployment health, static app, demo and match catalogue',async()=>{for(con
 test('reject unknown matches, invalid bounds and arbitrary file paths',async()=>{for(const p of ['/api/matches/1/metadata','/package.json'])assert.equal((await fetch(base+p)).status,404);assert.equal((await fetch(base+'/api/matches/1886347/clip?count=999999')).status,400);});
 
 test("passing API supplies fitted settings, physical profiles and runs",async()=>{const r=await fetch(base+"/api/matches/1886347/passing");assert.equal(r.status,200);const d=await r.json();assert.ok(d.settings.RUN_CREDIT>0&&d.settings.RUN_CREDIT<1);assert.ok(d.runs.length);assert.ok(d.valueModel.V_loc.length);assert.ok(d.passes.length);assert.ok(d.options.length);assert.ok(d.passes.every(p=>p.complete>=p.release));assert.ok(Object.values(d.physical).every(p=>p.vmax>0&&p.amax>=3));});
+
+test('pattern insights aggregate the whole category and provide playable examples', async()=>{
+ const catalogue=await(await fetch(base+'/api/attacking-patterns')).json();
+ const clips=catalogue.clips.filter(clip=>clip.type==='carry');
+ const response=await fetch(base+'/api/pattern-insights?type=carry');
+ assert.equal(response.status,200);
+ const insights=await response.json();
+ assert.equal(insights.clips,clips.length);
+ assert.ok(insights.measured>0);
+ for(const metric of ['integrity','danger','epv']) assert.ok(insights.metrics[metric].n>0);
+ for(const group of insights.coverage){
+  assert.ok(group.clips>0);
+  assert.ok(clips.some(clip=>clip.id===group.example));
+  assert.ok(group.regain.count<=group.regain.n);
+ }
+ assert.equal((await fetch(base+'/api/pattern-insights?type=invalid')).status,404);
+});

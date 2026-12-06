@@ -607,6 +607,7 @@ function setResponseClips() {
  picker.replaceChildren(...clips.map(clip =>
   new Option(`P${clip.period} ${clip.time} · ${clip.teamName} · Match ${clip.match}`, clip.id)));
  picker.disabled = !clips.length;
+ $('openPatternInsights').disabled = !clips.length;
  const preferred = clips.find(clip => clip.match === Number($('match').value));
  if (preferred) picker.value = preferred.id;
  if (!clips.length) $('responseStatus').textContent='No clips were found for this pattern.';
@@ -696,6 +697,90 @@ async function loadResponseClip() {
 
 $('responsePattern').onchange=()=>{setResponseClips();return loadResponseClip();};
 $('responseClip').onchange=loadResponseClip;
+
+const patternResponseNames = { compacted:'Compact or supported', stretched:'Stretched or isolated', mixed:'Mixed' };
+const formatPatternDelta = value => Number.isFinite(value) ? formatSignedBlame(value) : '—';
+const formatPatternRate = (count, n) => n ? `${Math.round(100*count/n)}% (${count}/${n})` : '—';
+
+function patternInsightRow(label, cells) {
+ const row=document.createElement('tr');
+ const heading=document.createElement('th');
+ heading.setAttribute('scope','row');
+ heading.textContent=label;
+ row.append(heading);
+ for (const value of cells) {
+  const cell=document.createElement('td');
+  if (typeof value==='string') cell.textContent=value;
+  else cell.append(value);
+  row.append(cell);
+ }
+ return row;
+}
+
+function renderPatternInsights(data) {
+ $('patternInsightsStatus').textContent=`${data.clips} clips across ${data.matches} matches · ${data.measured} with scores at both times`;
+ $('patternMetricRows').replaceChildren(...responseMetrics.map(([key,title])=>{
+  const metric=data.metrics[key];
+  return patternInsightRow(title,[formatPatternDelta(metric.median),formatPatternDelta(metric.average),
+   formatPatternRate(metric.improved,metric.n),String(metric.n)]);
+ }));
+ $('patternCoverageRows').replaceChildren(...data.coverage.map(group=>{
+  let example='—';
+  if (group.example) {
+   example=document.createElement('button');
+   example.type='button';
+   example.className='secondary';
+   example.textContent='View';
+   example.setAttribute('aria-label',`View a ${patternResponseNames[group.key].toLowerCase()} example`);
+   example.onclick=()=>{
+    $('patternInsights').close();
+    $('responseClip').value=group.example;
+    return loadResponseClip();
+   };
+  }
+  return patternInsightRow(patternResponseNames[group.key],[String(group.clips),
+   ...responseMetrics.map(([key])=>{
+    const metric=group.metrics[key];
+    return metric.n ? `${formatPatternDelta(metric.median)} (n=${metric.n})` : '—';
+   }),formatPatternRate(group.regain.count,group.regain.n),formatPatternRate(group.shot.count,group.shot.n),example]);
+ }));
+ const compact=data.coverage.find(group=>group.key==='compacted');
+ const stretched=data.coverage.find(group=>group.key==='stretched');
+ const compare=(label,key)=>compact?.[key].n>=10&&stretched?.[key].n>=10
+  ? `${label} ${formatPatternRate(compact[key].count,compact[key].n)} in compact or supported clips and ${formatPatternRate(stretched[key].count,stretched[key].n)} in stretched or isolated clips.`
+  : '';
+ const takeaway=$('patternTakeaway');
+ takeaway.textContent=[compare('The defending team regained possession in','regain'),
+  compare('The defending team faced a shot in','shot')].filter(Boolean).join(' ');
+ takeaway.hidden=!takeaway.textContent;
+ const grouped=data.coverage.reduce((count,group)=>count+group.clips,0);
+ $('patternCoverageNote').textContent=`Group changes are medians. ${grouped} of ${data.clips} clips had enough tracking to classify the response. Metric sample sizes vary, including gaps after a regain.`;
+ $('patternInsightsContent').hidden=false;
+}
+
+const insightRequests=new Map();
+$('openPatternInsights').onclick=async()=>{
+ const type=$('responsePattern').value;
+ const dialog=$('patternInsights');
+ const name=responseCatalogue?.types.find(([key])=>key===type)?.[1];
+ if (!name||dialog.open) return;
+ $('patternInsightsTitle').textContent=`${name} · pattern insights`;
+ $('patternInsightsContent').hidden=true;
+ $('patternInsightsStatus').textContent='Loading pattern insights…';
+ dialog.showModal();
+ if (!insightRequests.has(type)) {
+  insightRequests.set(type,get(`/api/pattern-insights?type=${encodeURIComponent(type)}`).catch(error=>{
+   insightRequests.delete(type);
+   throw error;
+  }));
+ }
+ try {
+  const data=await insightRequests.get(type);
+  if (dialog.open&&$('responsePattern').value===type) renderPatternInsights(data);
+ } catch (error) {
+  if (dialog.open&&$('responsePattern').value===type) $('patternInsightsStatus').textContent=error.message;
+ }
+};
 
 function drawResponses(frame, px, scale) {
  const state=responseState;

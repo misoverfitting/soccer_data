@@ -43,6 +43,28 @@ test('direct long passes include failed attempts and apply the criteria at relea
   ]) assert.equal(direct(overrides).length, 0);
 });
 
+test('third-man runs require a quick link pass and a run underway before the link receives', () => {
+  const phase = { period:'1', team_id:'1', phase_index:'2' };
+  const possession = (id, first, last, target) => ({
+    ...phase, event_type:'player_possession', event_id:id, player_id:id,
+    frame_start:first, frame_end:last, player_targeted_id:target, end_type:'pass', pass_outcome:'successful',
+  });
+  const a = possession('1', '100', '110', '2');
+  const b = possession('2', '120', '150', '3');
+  const c = possession('3', '160', '170', '4');
+  const run = { ...phase, event_type:'off_ball_run', event_id:'run', player_id:'3',
+    frame_start:'119', frame_end:'160' };
+  const bounds = new Map([[1, { start:0, end:400 }]]);
+  const thirdMan = (runner = run, link = b) => classifyPatterns([a, link, c, runner], bounds, 1)
+    .filter(clip => clip.type === 'third-man');
+  const [clip] = thirdMan();
+  assert.deepEqual(clip.players, [1, 2, 3]);
+  assert.equal(clip.first, 110);
+  assert.equal(clip.last, 160);
+  assert.equal(thirdMan({ ...run, frame_start:'120' }).length, 0);
+  assert.equal(thirdMan(run, { ...b, frame_end:'151' }).length, 0);
+});
+
 test('response samples use carry-aware protection, extended danger and ball EPV', async () => {
   const demo = JSON.parse(await readFile(new URL('../public/demo.json', import.meta.url), 'utf8'));
   const { frames, metadata } = demo;

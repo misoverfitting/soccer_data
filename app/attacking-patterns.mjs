@@ -40,7 +40,7 @@ const completedPass = (a, b) => sameAttack(a, b) && a.end_type === 'pass' && a.p
 export function classifyPatterns(events, bounds, match) {
   const rows = events.filter(row => row.team_in_possession_phase_type !== 'set_play');
   const possessions = rows.filter(row => row.event_type === 'player_possession').sort((a, b) => start(a) - start(b));
-  const runs = rows.filter(row => row.event_type === 'off_ball_run');
+  const runs = rows.filter(row => row.event_type === 'off_ball_run').sort((a, b) => start(a) - start(b));
   const byPossession = new Map(), runsByPlayer = new Map(), cutbacks = new Map();
   const clips = [];
   function add(type, row, first, last, players) {
@@ -119,11 +119,9 @@ export function classifyPatterns(events, bounds, match) {
       if (run && number(c.x_start) > number(a.x_end)) {
         add('one-two', a, end(a), start(c), [a.player_id, b.player_id]);
       }
-    } else if (a.player_id !== b.player_id && b.player_id !== c.player_id
-        && forwardPass(b) && (breaksLine(a) || breaksLine(b)) && engagements.some(close)) {
-      const run = (runsByPlayer.get(`${a.period}:${c.player_id}`) ?? []).find(row => sameAttack(a, row)
-        && yes(row.received) && advance(row) > 0 && number(row.speed_avg) >= 16
-        && start(row) >= end(a) - 30 && start(row) <= start(b) + 5 && end(row) >= start(c) - 20);
+    } else if (a.player_id !== b.player_id && b.player_id !== c.player_id) {
+      const run = runsByPlayer.get(`${a.period}:${c.player_id}`)?.findLast(row => sameAttack(a, row)
+        && start(row) < start(b) && end(row) >= start(c) - 20);
       if (run) add('third-man', a, Math.min(start(run), end(a)), start(c), [a.player_id, b.player_id, c.player_id]);
     }
   }
@@ -135,7 +133,7 @@ const eventColumns = new Set(`event_id event_type event_subtype frame_start fram
  player_targeted_x_pass player_targeted_y_pass player_targeted_position third_start third_end furthest_line_break_type x_start x_end y_start y_end predicted_passing_option passing_option_at_start targeted
  received associated_player_possession_event_id player_in_possession_x_start player_in_possession_y_start player_in_possession_id
  break_defensive_line last_defensive_line_x_start last_defensive_line_x_end interplayer_distance_min carry beaten_by_possession
- beaten_by_movement give_and_go speed_avg`.split(/\s+/));
+ beaten_by_movement give_and_go`.split(/\s+/));
 
 export async function attackingPatternCatalogue(root) {
   const directory = path.join(root, 'data/matches');

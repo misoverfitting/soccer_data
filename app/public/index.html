@@ -147,20 +147,19 @@
  <p id="patternInsightsStatus" class="note" role="status"></p>
  <div id="patternInsightsContent" hidden>
   <h3>Metric changes</h3>
-  <p class="note">Changes compare one second before the pattern with one second after it ends, or the clip end if earlier. Higher Integrity and Net EPV are better for the defending team. Lower Danger faced is better.</p>
   <div class="pattern-insights-table"><table>
-   <thead><tr><th scope="col">Metric</th><th scope="col">Median change</th><th scope="col">Mean change</th><th scope="col">Improved</th><th scope="col">Measured</th></tr></thead>
+   <thead><tr><th scope="col">Metric</th><th scope="col">Median change</th><th scope="col">Mean change</th><th scope="col">Measured</th></tr></thead>
    <tbody id="patternMetricRows"></tbody>
   </table></div>
   <h3>Defensive response and outcomes</h3>
-  <p id="patternTakeaway"></p>
   <div class="pattern-insights-table"><table>
    <thead><tr><th scope="col">Observed response</th><th scope="col">Clips</th><th scope="col">Integrity Δ</th><th scope="col">Danger Δ</th><th scope="col">Net EPV Δ</th><th scope="col">Regained</th><th scope="col">Shot faced</th><th scope="col">Clip</th></tr></thead>
    <tbody id="patternCoverageRows"></tbody>
   </table></div>
-  <p id="patternCoverageNote" class="note"></p>
-  <p class="note">Response groups use the change in outfield defenders’ average separation and their numbers within 8 m of the ball. Regains and shots are counted from pattern start through five seconds after it ends. The second snapshot can already reflect a regain. These comparisons show associations between observed shape changes and outcomes.</p>
-  <details><summary>How the response groups are defined</summary>
+  <details><summary>Calculation details</summary>
+   <p class="note">Changes are the worst eligible clip value minus the closest available value before the move, looking back at most one second. The clip is sampled once per second and at the move and clip endpoints. Worst means lowest Integrity, highest Danger faced, or lowest Net EPV for the defending team, corresponding to the highest EPV for the attacking team. Worst values use samples where the attacking team holds possession. Missing tracking can leave a metric without a baseline or a clip value. Integrity and Danger faced also need an opposing attack to score.</p>
+   <p id="patternCoverageNote" class="note"></p>
+   <p class="note">Response groups compare outfield defenders’ average separation and their numbers within 8 m of the ball, from one second before the pattern to one second after it ends, or the clip end if earlier. Regains and shots are counted from pattern start through five seconds after it ends. The second snapshot can already reflect a regain. These comparisons show associations between observed shape changes and outcomes.</p>
    <p class="note"><strong>Compact or supported</strong> means defenders added nearby support with at most 1 m more separation, or held nearby numbers and tightened by at least 1 m. <strong>Stretched or isolated</strong> means defenders spread by at least 1 m and lost nearby support, or spread by at least 2 m with nearby numbers unchanged. Remaining measured shapes are <strong>Mixed</strong>.</p>
   </details>
  </div>

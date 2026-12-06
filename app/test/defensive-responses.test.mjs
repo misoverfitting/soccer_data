@@ -6,6 +6,7 @@ import { attackingPatternCatalogue, classifyPatterns } from '../attacking-patter
 import { passingData } from '../passing-data.mjs';
 import { buildIntegrity, FREE_DANGER } from '../public/integrity.js';
 import { responseScores } from '../public/response-metrics.js';
+import { summarizePattern, worstResponseScores } from '../pattern-insights.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -63,6 +64,29 @@ test('third-man runs require a quick link pass and a run underway before the lin
   assert.equal(clip.last, 160);
   assert.equal(thirdMan({ ...run, frame_start:'120' }).length, 0);
   assert.equal(thirdMan(run, { ...b, frame_end:'151' }).length, 0);
+});
+
+test('pattern insights pick independent worst values and expose missing pairs', () => {
+  const worst = worstResponseScores([
+    { integrity:0.5, danger:0.2, epv:-0.08 },
+    null,
+    { integrity:0.7, danger:0.3, epv:-0.06 },
+    { integrity:null, danger:0.1, epv:-0.12 },
+  ]);
+  assert.deepEqual(worst, { integrity:0.5, danger:0.3, epv:-0.12 });
+  const clips = [{ id:'first',match:1 }, { id:'second',match:1 }, { id:'third',match:1 }];
+  const data = {
+    first:{ before:{ integrity:0.8, danger:0.1, epv:-0.04 }, after:worst, coverage:'compacted' },
+    second:{ before:{ epv:-0.03 }, after:worst, coverage:'compacted' },
+    third:{ before:{ integrity:0.8, danger:0.1, epv:-0.04 }, after:{}, coverage:'mixed' },
+  };
+  const summary = summarizePattern(clips,data);
+  assert.equal(summary.metrics.integrity.n,1);
+  assert.equal(summary.metrics.integrity.missingBaseline,1);
+  assert.equal(summary.metrics.integrity.missingClip,1);
+  assert.ok(Math.abs(summary.metrics.integrity.median - (-0.3)) < 1e-9);
+  assert.equal(summary.coverage[0].metrics.epv.n,2);
+  assert.equal(summary.coverage[0].metrics.integrity.n,1);
 });
 
 test('response samples use carry-aware protection, extended danger and ball EPV', async () => {

@@ -25,12 +25,21 @@ test('pattern insights aggregate the whole category and provide playable example
  assert.equal(response.status,200);
  const insights=await response.json();
  assert.equal(insights.clips,clips.length);
- assert.ok(insights.measured>0);
- for(const metric of ['integrity','danger','epv']) assert.ok(insights.metrics[metric].n>0);
+
+ const metrics=['integrity','danger','epv'];
+ for(const metric of metrics){
+  const { n, missingBaseline, missingClip }=insights.metrics[metric];
+  assert.ok(n>0);
+  assert.equal(n+missingBaseline+missingClip,insights.clips);
+ }
  for(const group of insights.coverage){
   assert.ok(group.clips>0);
   assert.ok(clips.some(clip=>clip.id===group.example));
   assert.ok(group.regain.count<=group.regain.n);
+  for(const metric of metrics){
+   const { n, missingBaseline, missingClip }=group.metrics[metric];
+   assert.equal(n+missingBaseline+missingClip,group.clips);
+  }
  }
  assert.equal((await fetch(base+'/api/pattern-insights?type=invalid')).status,404);
 });

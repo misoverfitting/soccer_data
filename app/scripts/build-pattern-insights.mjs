@@ -9,12 +9,16 @@ import { attackingPatternCatalogue } from '../attacking-patterns.mjs';
 import { parseCsv } from '../csv.mjs';
 import { passingData } from '../passing-data.mjs';
 import { trackingStream } from '../tracking-stream.mjs';
-import { defensiveShape, responseCoverage } from '../pattern-insights.mjs';
+import { defensiveShape, responseCoverage, worstResponseScores } from '../pattern-insights.mjs';
 import { responseDefendingTeam, responseScores } from '../public/response-metrics.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const trackingVersion = '4340d274572876239c154c90bc507a9b3250a656';
 const afterFrame = clip => Math.min(clip.last + 10, clip.end);
+const sampleFrames = clip => [...new Set([
+  ...Array.from({ length:15 }, (_, i) => clip.start + i * 10), clip.last, clip.end,
+])];
+const baselineFrames = clip => Array.from({ length:10 }, (_, i) => clip.first - 1 - i);
 
 async function analyzeMatch(match, clips) {
   const base = path.join(root, 'data/matches', String(match), String(match));
@@ -23,7 +27,7 @@ async function analyzeMatch(match, clips) {
   const periods = new Map();
   for (const clip of clips) {
     const captures = periods.get(clip.period) ?? new Set();
-    for (const target of [clip.start, afterFrame(clip)]) {
+    for (const target of [...baselineFrames(clip), ...sampleFrames(clip), afterFrame(clip)]) {
       for (let offset = -4; offset <= 2; offset++) captures.add(target + offset);
     }
     periods.set(clip.period, captures);
@@ -72,7 +76,21 @@ async function analyzeMatch(match, clips) {
     const end = afterFrame(clip);
     const defenders = responseDefendingTeam(metadata, clip);
     const ids = defenderIds.get(defenders?.id);
-    const before = scoreAt(clip, clip.start), after = scoreAt(clip, end);
+    const found = {};
+    // Use the closest available pre-action snapshot for each metric, without
+    // assigning a defensive score while the defending team has possession.
+    for (const target of baselineFrames(clip)) {
+      const values = scoreAt(clip, target);
+      for (const key of ['integrity','danger','epv']) {
+        if (!(key in found) && Number.isFinite(values?.[key])) found[key] = values[key];
+      }
+      if (Object.keys(found).length === 3) break;
+    }
+    const before = found;
+    const after = worstResponseScores(sampleFrames(clip).map(target => {
+      const scores = scoreAt(clip, target);
+      return scores?.epv > 0 ? null : scores;
+    }));
     const coverage = ids ? responseCoverage(defensiveShape(frameAt(clip, clip.start), ids), defensiveShape(frameAt(clip, end), ids)) : null;
     const outcomeEnd = clip.last + 50;
     const observed = lastInPeriod.get(clip.period) >= outcomeEnd;
@@ -99,7 +117,7 @@ if (!isMainThread) {
   const matches = [...new Set(clips.map(clip => clip.match))];
   const clipsByMatch = matches.map(match => clips.filter(clip => clip.match === match));
   const files = matches.map((match, index) => {
-    const fingerprint = createHash('sha256').update(JSON.stringify([1, trackingVersion, clipsByMatch[index]])).digest('hex').slice(0,12);
+    const fingerprint = createHash('sha256').update(JSON.stringify([2, trackingVersion, clipsByMatch[index]])).digest('hex').slice(0,12);
     return path.resolve(cache, `${match}-${fingerprint}.json`);
   });
   const failures = [];

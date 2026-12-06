@@ -700,7 +700,7 @@ $('responseClip').onchange=loadResponseClip;
 
 const patternResponseNames = { compacted:'Compact or supported', stretched:'Stretched or isolated', mixed:'Mixed' };
 const formatPatternDelta = value => Number.isFinite(value) ? formatSignedBlame(value) : '—';
-const formatPatternRate = (count, n) => n ? `${Math.round(100*count/n)}% (${count}/${n})` : '—';
+const formatPatternRate = (count, n) => n ? `${Math.round(100*count/n)}%` : '—';
 
 function patternInsightRow(label, cells) {
  const row=document.createElement('tr');
@@ -718,11 +718,11 @@ function patternInsightRow(label, cells) {
 }
 
 function renderPatternInsights(data) {
- $('patternInsightsStatus').textContent=`${data.clips} clips across ${data.matches} matches · ${data.measured} with scores at both times`;
+ $('patternInsightsStatus').textContent=`${data.clips} clips across ${data.matches} matches`;
  $('patternMetricRows').replaceChildren(...responseMetrics.map(([key,title])=>{
   const metric=data.metrics[key];
   return patternInsightRow(title,[formatPatternDelta(metric.median),formatPatternDelta(metric.average),
-   formatPatternRate(metric.improved,metric.n),String(metric.n)]);
+   String(metric.n)]);
  }));
  $('patternCoverageRows').replaceChildren(...data.coverage.map(group=>{
   let example='—';
@@ -741,20 +741,22 @@ function renderPatternInsights(data) {
   return patternInsightRow(patternResponseNames[group.key],[String(group.clips),
    ...responseMetrics.map(([key])=>{
     const metric=group.metrics[key];
-    return metric.n ? `${formatPatternDelta(metric.median)} (n=${metric.n})` : '—';
+    return formatPatternDelta(metric.median);
    }),formatPatternRate(group.regain.count,group.regain.n),formatPatternRate(group.shot.count,group.shot.n),example]);
  }));
- const compact=data.coverage.find(group=>group.key==='compacted');
- const stretched=data.coverage.find(group=>group.key==='stretched');
- const compare=(label,key)=>compact?.[key].n>=10&&stretched?.[key].n>=10
-  ? `${label} ${formatPatternRate(compact[key].count,compact[key].n)} in compact or supported clips and ${formatPatternRate(stretched[key].count,stretched[key].n)} in stretched or isolated clips.`
-  : '';
- const takeaway=$('patternTakeaway');
- takeaway.textContent=[compare('The defending team regained possession in','regain'),
-  compare('The defending team faced a shot in','shot')].filter(Boolean).join(' ');
- takeaway.hidden=!takeaway.textContent;
  const grouped=data.coverage.reduce((count,group)=>count+group.clips,0);
- $('patternCoverageNote').textContent=`Group changes are medians. ${grouped} of ${data.clips} clips had enough tracking to classify the response. Metric sample sizes vary, including gaps after a regain.`;
+ const missing=responseMetrics.flatMap(([key,title])=>{
+  const metric=data.metrics[key];
+  const groups=data.coverage.filter(group=>group.metrics[key].n<group.clips)
+   .map(group=>`${patternResponseNames[group.key]} ${group.metrics[key].n} of ${group.clips}`);
+  if(metric.n===data.clips&&!groups.length)return [];
+  return [`${title} used ${metric.n} of ${data.clips} clips. ${metric.missingBaseline} lacked a usable pre-move value and ${metric.missingClip} lacked an eligible clip value.`
+   + (groups.length?` Response groups with missing values include ${groups.join(', ')}.`:'')];
+ });
+ $('patternCoverageNote').textContent=[
+  `Group changes are medians. ${grouped} of ${data.clips} clips had enough tracking to classify the response.`,
+  ...missing,
+ ].join(' ');
  $('patternInsightsContent').hidden=false;
 }
 
@@ -764,7 +766,7 @@ $('openPatternInsights').onclick=async()=>{
  const dialog=$('patternInsights');
  const name=responseCatalogue?.types.find(([key])=>key===type)?.[1];
  if (!name||dialog.open) return;
- $('patternInsightsTitle').textContent=`${name} · pattern insights`;
+ $('patternInsightsTitle').textContent=name;
  $('patternInsightsContent').hidden=true;
  $('patternInsightsStatus').textContent='Loading pattern insights…';
  dialog.showModal();

@@ -1,5 +1,12 @@
 const metrics = ['integrity', 'danger', 'epv'];
 const finite = Number.isFinite;
+
+export function worstResponseScores(samples) {
+  return Object.fromEntries(metrics.map(key => {
+    const values = samples.map(sample => sample?.[key]).filter(finite);
+    return [key, values.length ? (key === 'danger' ? Math.max(...values) : Math.min(...values)) : null];
+  }));
+}
 const median = values => {
   const sorted = values.filter(finite).sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -34,21 +41,20 @@ export function responseCoverage(before, after) {
 function metricSummary(rows, key) {
   const pairs = rows.filter(row => finite(row.before?.[key]) && finite(row.after?.[key]));
   const deltas = pairs.map(row => row.after[key] - row.before[key]);
-  const direction = key === 'danger' ? -1 : 1;
   const average = deltas.length ? deltas.reduce((sum, delta) => sum + delta, 0) / deltas.length : null;
   return { n:pairs.length, median:median(deltas), average,
-    improved:deltas.filter(delta => direction * delta > 1e-6).length };
+    missingBaseline:rows.filter(row => !finite(row.before?.[key])).length,
+    missingClip:rows.filter(row => finite(row.before?.[key]) && !finite(row.after?.[key])).length };
 }
 
 export function summarizePattern(clips, observations) {
-  const rows = clips.map(clip => observations[clip.id]).filter(Boolean);
+  const rows = clips.map(clip => observations[clip.id] ?? {});
   const outcome = (group, key) => {
     const known = group.filter(row => typeof row[key] === 'boolean');
     return { n:known.length, count:known.filter(row => row[key]).length };
   };
   return {
     clips:clips.length, matches:new Set(clips.map(clip => clip.match)).size,
-    measured:rows.filter(row => metrics.some(key => finite(row.before?.[key]) && finite(row.after?.[key]))).length,
     metrics:Object.fromEntries(metrics.map(key => [key, metricSummary(rows, key)])),
     coverage:['compacted','stretched','mixed'].map(key => {
       const ids = clips.filter(clip => observations[clip.id]?.coverage === key);

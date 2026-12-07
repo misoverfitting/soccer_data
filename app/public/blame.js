@@ -1,8 +1,8 @@
 import { clipSamples, reachablePositions } from './optimizer-path.js';
 
-export function blameSamples(frames, meta, physical) {
+export function blameSamples(frames, meta, physical, onBall) {
   const byFrame = new Map(frames.map((frame, index) => [frame.frame, { frame, index }]));
-  return clipSamples(frames, meta, physical).map((sample, i, samples) => {
+  return clipSamples(frames, meta, physical, onBall).map((sample, i, samples) => {
     const prior = samples[i - 1];
     if (!sample.scene || !prior?.scene || sample.frame - prior.frame !== 10
         || sample.period !== prior.period || sample.team !== prior.team) return null;

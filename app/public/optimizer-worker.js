@@ -2,7 +2,7 @@ import { responseScores } from './response-metrics.js';
 import { optimizeDefense } from './defensive-position-optimizer.js';
 
 function solve(scene, fitted, individual) {
-  const direction = scene.metric === 'integrity' ? 'maximum' : 'minimum';
+  const direction = String(scene.metric).toLowerCase() === 'integrity' ? 'maximum' : 'minimum';
   const result = optimizeDefense(scene, fitted, { direction, individual });
   return individual ? result : result[direction];
 }

@@ -1,6 +1,6 @@
 // Pitch control, value and carry models: a line-for-line port of Sections 2–4c of
 // notebooks/defensive_shape_integrity.ipynb (pitch_control, time_to_reach, context_value, carry_options),
-// plus the danger score of Section 8d (free_attacker_danger).
+// plus the danger scores of Section 8d (free_attacker_danger) and Section 8f (danger_ext: top two free attackers, 3 s ahead).
 // Runs in the browser and in Node (tests compare it with the Python output in test/fixtures.json).
 //
 // Every computation is in the ATTACKING frame: the team in possession attacks towards +x,
@@ -213,24 +213,30 @@ export function createModel(models) {
   }
 
   /**
-   * Danger (Section 8d, free_attacker_danger): how dangerous is the most dangerous attacker the defence has left free?
-   * Each outfield attacker except the one nearest the ball is projected 1 s ahead (position + velocity). Outfield defenders
-   * are assigned one attacker each (minimum total arrival time). An attacker is covered if their defender arrives within
-   * ball travel + T_CONTROL, halved if the defender is not goal-side. Danger = max over attackers of V × (1 − covered),
-   * with V the version's value (context value in v2/v3, location value in v0).
-   * Returns {danger, who, list}: who = state index of that attacker; list = per attacker {i, x, y, contrib, def}.
+   * Danger: how dangerous are the attackers the defence has left free?
+   * Each outfield attacker except the one nearest the ball is projected `ahead` seconds ahead (position + velocity).
+   * Outfield defenders are assigned one attacker each (minimum total arrival time). An attacker is covered if their
+   * defender arrives within ball travel + T_CONTROL, halved if the defender is not goal-side. Each attacker's share is
+   * V × (1 − covered), with V the version's value (context value in v2/v3, location value in v0), and the score is the
+   * sum of the `top` largest shares.
+   *   Section 8d (free_attacker_danger, free_ctx_1s): ahead = 1, top = 1 → the most dangerous free attacker in 1 s.
+   *   Section 8f (danger_ext, free_top2_3s):          ahead = 3, top = 2 → the two most dangerous free attackers in 3 s.
+   * Returns {danger, who, list}: who = state indices of the top attackers (most dangerous first);
+   * list = per attacker {i, x, y, contrib, def}.
    */
   const T_CONTROL = models.constants.T_CONTROL ?? 1.0, HALF_W = models.grid.half_w;
-  function danger(s, set, f, value) {
+  const DANGER_8D = {ahead: 1, top: 1}, DANGER_EXT = {ahead: 3, top: 2};
+  function danger(s, set, f, value, {ahead, top}) {
     const gk = s.gk || new Uint8Array(s.n);
     const att = [], dfs = [];
     for (let i = 0; i < s.n; i++) (s.att[i] ? att : dfs).push(i);
     const atts = att.filter(i => !gk[i]), defs = dfs.filter(i => !gk[i]);
-    if (!atts.length) return {danger: NaN, who: -1, list: []};
+    if (!atts.length) return {danger: NaN, who: [], list: []};
     let near = atts[0], nd = Infinity;
     for (const i of atts) { const d = Math.hypot(s.x[i] - s.ball[0], s.y[i] - s.ball[1]); if (d < nd) { nd = d; near = i; } }
     const tg = atts.filter(i => i !== near);
-    const ax = tg.map(i => clip(s.x[i] + s.vx[i], -HALF_L + 0.5, HALF_L - 0.5)), ay = tg.map(i => clip(s.y[i] + s.vy[i], -HALF_W + 0.5, HALF_W - 0.5));
+    const ax = tg.map(i => clip(s.x[i] + ahead * s.vx[i], -HALF_L + 0.5, HALF_L - 0.5));
+    const ay = tg.map(i => clip(s.y[i] + ahead * s.vy[i], -HALF_W + 0.5, HALF_W - 0.5));
     const T = defs.map(d => tg.map((_, a) => arrive(s, d, f, set, ax[a], ay[a])));
     const defOf = new Int32Array(tg.length).fill(-1);
     if (defs.length && tg.length) {
@@ -238,7 +244,6 @@ export function createModel(models) {
       else assign(tg.map((_, a) => defs.map((_, d) => T[d][a])), tg.length, defs.length).forEach((d, a) => { defOf[a] = d; });
     }
     const K = Math.PI / (Math.sqrt(3) * set.SIGMA);
-    let best = -1, D = -Infinity;
     const list = tg.map((i, a) => {
       let cov = 0; const d = defOf[a];
       if (d >= 0) {
@@ -247,10 +252,88 @@ export function createModel(models) {
         cov = sig(K * (tBall + T_CONTROL - T[d][a])) * (goalSide ? 1 : 0.5);
       }
       const contrib = value[lookup(ax[a], ay[a])] * (1 - cov);
-      if (contrib > D) { D = contrib; best = a; }
       return {i, x: ax[a], y: ay[a], contrib, def: d >= 0 ? defs[d] : -1};
     });
-    return {danger: tg.length ? D : NaN, who: best >= 0 ? tg[best] : -1, list};
+    // the `top` largest shares, most dangerous first (a stable sort keeps the first attacker on ties, like the notebook's argmax)
+    const ranked = list.map((a, k) => k).sort((p, q) => list[q].contrib - list[p].contrib).slice(0, top);
+    const D = ranked.reduce((sum, k) => sum + list[k].contrib, 0);
+    return {danger: tg.length ? D : NaN, who: ranked.map(k => list[k].i), list};
+  }
+
+  /**
+   * Defender attribution (notebook defender_attribution.ipynb, attribution_wip/attr_core.py): for each outfield
+   * defender, the spots they could have reached from where they were 1 s earlier (momentum carries them to p0 + v0·t;
+   * maximum acceleration lets them end up within ½·a·t² of that, never further than top speed × t from p0), and what
+   * moving them there does to D3 (the two most dangerous free attackers, 3 s ahead). Everyone else stays put; the moved
+   * defender keeps their velocity and facing; context value at the attackers' cells is recomputed for the new position.
+   * prev: the state 1 s earlier (same attacking frame). v3 settings.
+   * Returns {D0, runners: [{i, x, y, c, marker}], defenders: [{i, cut, bx, by, helps, marks}]} with state indices,
+   * defenders sorted by cut (largest first); helps = the named runner (of the top two) they could most help on.
+   */
+  function attribution(s, prev, lookback = 1.0) {
+    const set = models.settings.v3, f = facing(s);
+    const gk = s.gk || new Uint8Array(s.n);
+    const atts = [], defs = [], allDef = [];
+    for (let i = 0; i < s.n; i++) { if (s.att[i]) { if (!gk[i]) atts.push(i); } else { allDef.push(i); if (!gk[i]) defs.push(i); } }
+    if (atts.length < 2 || !defs.length) return null;
+    let near = atts[0], nd = Infinity;
+    for (const i of atts) { const d = Math.hypot(s.x[i] - s.ball[0], s.y[i] - s.ball[1]); if (d < nd) { nd = d; near = i; } }
+    const tg = atts.filter(i => i !== near);
+    const ax = tg.map(i => clip(s.x[i] + 3 * s.vx[i], -HALF_L + 0.5, HALF_L - 0.5)), ay = tg.map(i => clip(s.y[i] + 3 * s.vy[i], -HALF_W + 0.5, HALF_W - 0.5));
+    const kc = tg.map((_, a) => lookup(ax[a], ay[a]));
+    const tBall = tg.map((_, a) => Math.hypot(ax[a] - s.ball[0], ay[a] - s.ball[1]) / set.V_BALL);
+    const K = Math.PI / (Math.sqrt(3) * set.SIGMA);
+    const xs = Float64Array.from(s.x), ys = Float64Array.from(s.y), s2 = {...s, x: xs, y: ys};
+    // arrival of every defender at the attackers' spots and cells; one row is redone when a defender moves
+    const Tp = allDef.map(d => tg.map((_, a) => arrive(s2, d, f, set, ax[a], ay[a])));
+    const Tc = allDef.map(d => tg.map((_, a) => arrive(s2, d, f, set, CX[kc[a]], CY[kc[a]])));
+    const rowOf = new Map(allDef.map((d, r) => [d, r])), outRows = defs.map(d => rowOf.get(d));
+    function contribs() {
+      const T = outRows.map(r => Tp[r]), defOf = new Int32Array(tg.length).fill(-1);
+      if (defs.length <= tg.length) assign(T, defs.length, tg.length).forEach((a, d) => { if (a >= 0) defOf[a] = d; });
+      else assign(tg.map((_, a) => defs.map((_, d) => T[d][a])), tg.length, defs.length).forEach((d, a) => { defOf[a] = d; });
+      return {c: tg.map((_, a) => {
+        let cov = 0; const d = defOf[a];
+        if (d >= 0) {
+          const di = defs[d], goalSide = (HALF_L - ax[a]) * (xs[di] - ax[a]) + (0 - ay[a]) * (ys[di] - ay[a]) > 0;
+          cov = sig(K * (tBall[a] + T_CONTROL - T[d][a])) * (goalSide ? 1 : 0.5);
+        }
+        let pt = Infinity; for (let r = 0; r < allDef.length; r++) pt = Math.min(pt, Tc[r][a]);
+        return contextValueAt(s2, CX[kc[a]], CY[kc[a]], pt, V_LOC[kc[a]]) * (1 - cov);
+      }), defOf};
+    }
+    const top2 = c => { let a = -Infinity, b = -Infinity; for (const v of c) { if (v > a) { b = a; a = v; } else if (v > b) b = v; } return a + (b > -Infinity ? b : 0); };
+    const base = contribs(), c0 = base.c, D0 = top2(c0);
+    const order = c0.map((_, k) => k).sort((p, q) => c0[q] - c0[p]), R = order.slice(0, 2);
+    const runners = R.map(a => ({i: tg[a], x: ax[a], y: ay[a], c: c0[a], marker: base.defOf[a] >= 0 ? defs[base.defOf[a]] : -1}));
+    const prevIdx = new Map(); for (let j = 0; j < prev.n; j++) prevIdx.set(prev.ids[j], j);
+    const out = [];
+    for (const d of defs) {
+      const j = prevIdx.get(s.ids[d]); if (j === undefined) continue;
+      const amax = s.amax[d] * set.ACC_SCALE, vmax = s.vmax[d];
+      const p0x = prev.x[j], p0y = prev.y[j], cx = p0x + prev.vx[j] * lookback, cy = p0y + prev.vy[j] * lookback;
+      const r = 0.5 * amax * lookback * lookback, step = Math.max(2 * r / 5, 0.1);
+      const cand = [[s.x[d], s.y[d]]], n = Math.ceil((2 * r + 1e-9) / step);
+      for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
+        const ox = -r + gx * step, oy = -r + gy * step, px = cx + ox, py = cy + oy;
+        if (Math.hypot(ox, oy) <= r && Math.hypot(px - p0x, py - p0y) <= vmax * lookback && Math.abs(px) <= HALF_L - 0.5 && Math.abs(py) <= HALF_W - 0.5) cand.push([px, py]);
+      }
+      const row = rowOf.get(d), keepP = Tp[row], keepC = Tc[row];
+      let best = 0, bestTot = Infinity; const red = R.map(() => 0);
+      cand.forEach(([px, py], k) => {
+        xs[d] = px; ys[d] = py;
+        Tp[row] = tg.map((_, a) => arrive(s2, d, f, set, ax[a], ay[a])); Tc[row] = tg.map((_, a) => arrive(s2, d, f, set, CX[kc[a]], CY[kc[a]]));
+        const c = contribs().c, tot = top2(c);
+        if (tot < bestTot) { bestTot = tot; best = k; }
+        R.forEach((a, q) => { red[q] = Math.max(red[q], c0[a] - c[a]); });
+      });
+      xs[d] = s.x[d]; ys[d] = s.y[d]; Tp[row] = keepP; Tc[row] = keepC;
+      const mk = base.defOf.indexOf(defs.indexOf(d));
+      out.push({i: d, cut: Math.max(0, D0 - bestTot), bx: cand[best][0], by: cand[best][1],
+                helps: tg[R[red[1] > red[0] ? 1 : 0]], marks: mk >= 0 ? tg[mk] : -1});
+    }
+    out.sort((p, q) => q.cut - p.cut);
+    return {D0, runners, defenders: out};
   }
 
   /**
@@ -262,8 +345,9 @@ export function createModel(models) {
    *          'v3' (v2 plus carries).
    * Returns Float64Arrays over the 105 × 68 grid (row = y): pAtt, pSucc, value, gain (best of pass or carry),
    * gainPass, pKeep (0 without carries), keepView (P_keep, or NO_CARRY where no carry is possible), protect;
-   * and vBall, integrity, danger (+ dangerWho, dangerList), carrier (index or −1).
- * s.gk (optional): 1 for goalkeepers, who are left out of the danger score as in the notebook.
+   * and vBall, integrity, danger (8d, + dangerWho, dangerList), dangerExt (8f, + dangerExtWho = the top two, dangerExtList),
+   * carrier (index or −1).
+ * s.gk (optional): 1 for goalkeepers, who are left out of the danger scores as in the notebook.
    */
   function compute(s, version) {
     const set = models.settings[version], withCarry = carriesOn(version);
@@ -289,9 +373,10 @@ export function createModel(models) {
     }
     if (!car) { pKeep0.fill(0); view0.fill(NO_CARRY); }
     const {protect, integrity} = protection(s, pAny, version);
-    const dz = danger(s, set, f, value);
+    const dz = danger(s, set, f, value, DANGER_8D), dx = danger(s, set, f, value, DANGER_EXT);
     return {pAtt, pSucc, value, gain, gainPass, pKeep: car ? car.pKeep : pKeep0, keepView: car ? car.keepView : view0,
-            vBall, protect, integrity, danger: dz.danger, dangerWho: dz.who, dangerList: dz.list,
+            vBall, protect, integrity, danger: dz.danger, dangerWho: dz.who[0] ?? -1, dangerList: dz.list,
+            dangerExt: dx.danger, dangerExtWho: dx.who, dangerExtList: dx.list,
             carrier: car ? car.carrier : -1};
   }
 
@@ -313,5 +398,67 @@ export function createModel(models) {
     return {protect, integrity: den > 0 ? num / den : NaN};
   }
 
-  return {compute, grid: models.grid, N, cellX: CX, cellY: CY, lookup, V_LOC, carriesOn};
+  /**
+   * Integrity after one projected pass or carry, using the best value-weighted destination for each action.
+   * The current one-action reachability is retained as a floor; successor surfaces use the same v3 model.
+   */
+  function integrityTwoActions(s, base) {
+    const set = models.settings.v3, zone = new Uint8Array(N), p1 = new Float64Array(N);
+    let den = 0;
+    for (let k = 0; k < N; k++) {
+      zone[k] = CX[k] >= s.ball[0] - PROT_BEHIND_M ? 1 : 0;
+      p1[k] = Math.max(base.pSucc[k], base.pKeep?.[k] || 0);
+      if (zone[k]) den += V_LOC[k];
+    }
+    if (!(den > 0)) return {protect: Float64Array.from(p1, () => PROTECT_OUT), integrity: NaN};
+
+    let passChoice = null, carryChoice = null;
+    for (let k = 0; k < N; k++) if (zone[k]) {
+      const ps = base.pSucc[k], pc = base.pKeep?.[k] || 0;
+      if (ps > 0 && (!passChoice || ps * V_LOC[k] > passChoice.score)) passChoice = {k, prob: ps, score: ps * V_LOC[k], type: 'pass'};
+      if (pc > 0 && (!carryChoice || pc * V_LOC[k] > carryChoice.score)) carryChoice = {k, prob: pc, score: pc * V_LOC[k], type: 'carry'};
+    }
+
+    const gk = s.gk || new Uint8Array(s.n), attackers = [];
+    for (let i = 0; i < s.n; i++) if (s.att[i] && !gk[i]) attackers.push(i);
+    if (!attackers.length) return {protect: Float64Array.from(p1, () => PROTECT_OUT), integrity: NaN};
+    let carrier = base.carrier;
+    if (!(carrier >= 0 && carrier < s.n && s.att[carrier] && !gk[carrier])) {
+      carrier = attackers.reduce((best, i) => Math.hypot(s.x[i] - s.ball[0], s.y[i] - s.ball[1]) < Math.hypot(s.x[best] - s.ball[0], s.y[best] - s.ball[1]) ? i : best, attackers[0]);
+    }
+
+    const p2 = p1.slice(), selected = [passChoice, carryChoice].filter(Boolean), setFace = facing(s);
+    for (const choice of selected) {
+      const {k, prob, type} = choice, cx = CX[k], cy = CY[k], isCarry = type === 'carry';
+      let receiver = carrier, dt = Math.hypot(cx - s.ball[0], cy - s.ball[1]) / set.V_BALL;
+      if (isCarry) dt = Math.hypot(cx - s.ball[0], cy - s.ball[1]) / ((CM?.carry_speed ?? 0.81) * s.vmax[carrier]);
+      else {
+        let best = Infinity;
+        for (const i of attackers) if (i !== carrier) {
+          const arrival = arrive(s, i, setFace, set, cx, cy);
+          if (arrival < best) { best = arrival; receiver = i; }
+        }
+      }
+      if (!(dt >= 0 && dt <= 8) || !Number.isFinite(dt)) continue;
+      const nx = Float64Array.from(s.x, (v, i) => clip(v + s.vx[i] * dt, -HALF_L + 0.5, HALF_L - 0.5));
+      const ny = Float64Array.from(s.y, (v, i) => clip(v + s.vy[i] * dt, -HALF_W + 0.5, HALF_W - 0.5));
+      nx[receiver] = cx; ny[receiver] = cy;
+      const next = {...s, x: nx, y: ny, ball: [cx, cy], carrier: receiver};
+      const future = compute(next, 'v3');
+      for (let z = 0; z < N; z++) if (zone[z] && CX[z] >= cx - PROT_BEHIND_M) {
+        const branch = prob * Math.max(future.pSucc[z], future.pKeep?.[z] || 0);
+        if (branch > p2[z]) p2[z] = branch;
+      }
+    }
+
+    const protect = new Float64Array(N).fill(PROTECT_OUT);
+    let num = 0;
+    for (let k = 0; k < N; k++) if (zone[k]) {
+      protect[k] = 1 - clip(p2[k], 0, 1);
+      num += V_LOC[k] * protect[k];
+    }
+    return {protect, integrity: num / den};
+  }
+
+  return {compute, integrityTwoActions, attribution, grid: models.grid, N, cellX: CX, cellY: CY, lookup, V_LOC, carriesOn};
 }

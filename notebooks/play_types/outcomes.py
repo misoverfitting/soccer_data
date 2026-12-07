@@ -5,9 +5,9 @@ def outcomes(A, e):
     out = np.zeros((len(A), 2), bool)
     end = A.frame_b.fillna(A.frame_a).to_numpy()
     for m, idx in A.groupby("match").indices.items():
-        g = pp[pp.match == m]; fs = g.frame_start.to_numpy(float); fe = g.frame_end.to_numpy(float); tm = g.team_id.to_numpy(); et = g.end_type.to_numpy()
+        g = pp[pp.match == m]; fs = g.frame_start.to_numpy(float); fe = g.frame_end.to_numpy(float); tm = g.team_id.astype(str).to_numpy(); et = g.end_type.to_numpy()
         for i in idx:
-            F = end[i]; att = A.team_id.iat[i]
+            F = end[i]; att = str(A.team_id.iat[i])
             w = (fs > F) & (fs <= F + 50) & (tm != att)
             out[i, 0] = w.any()
             s = (fe >= F) & (fe <= F + 100) & (tm == att) & (et == "shot")

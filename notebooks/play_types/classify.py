@@ -1,146 +1,196 @@
-"""Classify open-play actions into nine attacking patterns (definitions v2), from SkillCorner dynamic events.
-Run from notebooks/. One row per pattern occurrence; an event can belong to more than one pattern."""
+"""Classify open-play attacking patterns: a Python port of `classifyPatterns` (the viewer's pattern catalogue, JS).
+Run from notebooks/. Rules follow the JS line for line; each pattern occurrence becomes one row, measured from its
+first frame to its last. Actions belonging to no pattern are kept as the 'other' baseline."""
 import glob
 import numpy as np, pandas as pd
 
 DATA = "../data/matches"
-FORWARDS = {"CF", "LF", "RF", "LW", "RW", "LM", "RM"}          # central forward, wide forward, winger, wide midfielder
 LABELS = ["off_ball_run", "overlap", "underlap", "line_breaking_pass", "direct_long_pass",
           "defender_beating_carry", "cutback", "one_two", "third_man_run"]
-GOAL_AREA_HALF_W = 9.16
-
-def load_events():
-    out = []
-    for f in sorted(glob.glob(f"{DATA}/*/*_dynamic_events.csv")):
-        e = pd.read_csv(f, low_memory=False); e["match"] = int(f.split("/")[-2]); out.append(e)
-    e = pd.concat(out, ignore_index=True)
-    for c in [c for c in e.columns if c == "event_id" or (c.endswith("_event_id") and "type" not in c)]:
-        e[c] = e[c].map(_id)                                  # ids are text in some files and numbers in others
-    return e
+JS_TYPE = {"behind": "off_ball_run", "overlap": "overlap", "underlap": "underlap", "line-pass": "line_breaking_pass",
+           "direct-long-pass": "direct_long_pass", "carry": "defender_beating_carry", "cutback": "cutback",
+           "one-two": "one_two", "third-man": "third_man_run"}
+KIND = {"off_ball_run": "run", "overlap": "run", "underlap": "run", "line_breaking_pass": "pass", "direct_long_pass": "pass",
+        "defender_beating_carry": "carry", "cutback": "pattern", "one_two": "pattern", "third_man_run": "pattern"}
+FORWARDS = {"CF", "LF", "RF", "LW", "RW", "LM", "RM"}
 
 def _id(x):
-    if pd.isna(x): return np.nan
+    if pd.isna(x): return None
     s = str(x); return s[:-2] if s.endswith(".0") else s
 
-def _angle(dx, dy):
-    return np.degrees(np.arctan2(np.abs(dy), dx))
+def yes(v): return str(v) == "True"
+def num(v):
+    try: return float(v)
+    except (TypeError, ValueError): return np.nan
 
-def classify(e):
-    e = e[e.team_in_possession_phase_type != "set_play"]
-    pp = e[e.event_type == "player_possession"].sort_values(["match", "frame_start"]).reset_index(drop=True)
-    runs = e[e.event_type == "off_ball_run"].copy()
-    po = e[e.event_type == "passing_option"].copy()
-    eng = e[e.event_type == "on_ball_engagement"]
-    # next possession (any team) after each possession, for receptions
-    for c in ["event_id", "frame_start", "team_id", "player_id", "phase_index", "x_start", "end_type", "frame_end", "x_end"]:
-        pp["next_" + c] = pp.groupby("match")[c].shift(-1)
-    pp["completed"] = (pp.pass_outcome == "successful") & (pp.next_team_id == pp.team_id)
-    dx, dy = pp.player_targeted_x_pass - pp.x_end, pp.player_targeted_y_pass - pp.y_end
-    pp["pass_len"], pp["pass_ang"] = np.hypot(dx, dy), _angle(dx, dy)
-    beaten3 = eng[((eng.beaten_by_possession == True) | (eng.beaten_by_movement == True)) & (eng.interplayer_distance_min <= 3)]
-    beaten3 = set(zip(beaten3.match, beaten3.associated_player_possession_event_id))
-    near3 = eng[eng.interplayer_distance_min <= 3]
-    near3 = set(zip(near3.match, near3.associated_player_possession_event_id))
-    option_runs = set(zip(po.match, po.associated_off_ball_run_event_id.dropna()))
-    rows = []
+def load_match(mid):
+    base = f"{DATA}/{mid}/{mid}"
+    e = pd.read_csv(base + "_dynamic_events.csv", low_memory=False)
+    for c in [c for c in e.columns if c == "event_id" or (c.endswith("_event_id") and "type" not in c)
+              or c in ("player_id", "player_targeted_id", "player_in_possession_id", "team_id")]:
+        e[c] = e[c].map(_id)
+    ph = pd.read_csv(base + "_phases_of_play.csv")
+    bounds = {int(p): (g.frame_start.min(), g.frame_end.max()) for p, g in ph.groupby("period")}
+    e["match"] = int(mid)
+    return e, bounds
 
-    def add(r, label, kind, fa, fb, completed, **extra):
-        rows.append(dict(match=r.match, event_id=r.event_id, label=label, kind=kind, team_id=r.team_id, team_shortname=r.team_shortname,
-                         player_id=r.player_id, player_name=r.player_name, player_position=r.player_position,
-                         frame_a=fa, frame_b=fb, completed=completed, minute_start=r.minute_start, x_start=r.x_start, y_start=r.y_start,
-                         attacking_side=r.attacking_side, phase=r.team_in_possession_phase_type, lead_to_shot=r.lead_to_shot, **extra))
+def load_events():
+    return pd.concat([load_match(f.split("/")[-2])[0] for f in sorted(glob.glob(f"{DATA}/*/*_dynamic_events.csv"))], ignore_index=True)
 
-    # ---- runs: off-the-ball run (behind), overlap, underlap; the runner must be a passing option ----
-    runs["is_option"] = [(m, i) in option_runs for m, i in zip(runs.match, runs.event_id)]
-    for r in runs[runs.is_option].itertuples():
-        if r.event_subtype == "behind" and r.x_end > r.x_start and (r.break_defensive_line == True or r.delta_to_last_defensive_line_end <= 0):
-            add(r, "off_ball_run", "run", r.frame_start, r.frame_end, bool(r.received))
-        elif r.event_subtype in ("overlap", "underlap"):
-            add(r, r.event_subtype, "run", r.frame_start, r.frame_end, bool(r.received))
+# ---------- helpers mirroring the JS ----------
+start = lambda r: num(r["frame_start"]); end = lambda r: num(r["frame_end"])
+advance = lambda r: num(r["x_end"]) - num(r["x_start"])
+def option(r): return any(yes(r.get(k)) for k in ("predicted_passing_option", "passing_option_at_start", "targeted", "received"))
+def forward_pass(r):
+    tx = r.get("player_targeted_x_reception")
+    tx = num(tx) if pd.notna(tx) and str(tx) != "" else num(r.get("player_targeted_x_pass"))
+    return tx > num(r["x_end"])
+def direct_long_pass(r):
+    third = r["third_end"] if pd.notna(r["third_end"]) and r["third_end"] != "" else r["third_start"]
+    if r["end_type"] != "pass" or third != "defensive_third" or not r["player_targeted_id"] or r["player_targeted_position"] not in FORWARDS:
+        return False
+    dx = num(r["player_targeted_x_pass"]) - num(r["x_end"]); dy = num(r["player_targeted_y_pass"]) - num(r["y_end"])
+    return dx > 0 and abs(dy) <= dx and np.hypot(dx, dy) >= 30          # 45 degrees either side of the attacking axis
+breaks_line = lambda r: forward_pass(r) and r["furthest_line_break_type"] == "through"
+def same_attack(a, b):
+    return a is not None and b is not None and a["period"] == b["period"] and a["team_id"] == b["team_id"] and a["phase_index"] == b["phase_index"]
+def completed_pass(a, b):
+    return (same_attack(a, b) and a["end_type"] == "pass" and a["pass_outcome"] == "successful"
+            and a["player_targeted_id"] == b["player_id"] and start(b) >= end(a) and start(b) - end(a) <= 50)
 
-    # ---- passes ----
-    P = pp[pp.end_type == "pass"]
-    for r in P.itertuples():
-        same_phase = r.completed and r.next_phase_index == r.phase_index
-        reached = same_phase and r.next_player_id == r.player_targeted_id
-        if reached and r.pass_ang <= 67.5 and r.pass_len > 0 and r.furthest_line_break_type == "through":
-            add(r, "line_breaking_pass", "pass", r.frame_end, r.next_frame_start, True)
-        if (r.third_start == "defensive_third" and r.pass_len >= 30 and r.pass_ang <= 45
-                and r.player_targeted_position in FORWARDS and pd.notna(r.player_targeted_x_pass)):
-            ok = r.pass_outcome == "successful"
-            add(r, "direct_long_pass", "pass", r.frame_end, r.next_frame_start if (ok and r.completed) else np.nan, bool(ok))
+def classify_patterns(events, bounds, match):
+    rows = events[events.team_in_possession_phase_type != "set_play"]
+    possessions = [r for _, r in rows[rows.event_type == "player_possession"].sort_values("frame_start", kind="stable").iterrows()]
+    runs = [r for _, r in rows[rows.event_type == "off_ball_run"].sort_values("frame_start", kind="stable").iterrows()]
+    by_possession, runs_by_player, cutbacks, clips = {}, {}, {}, []
 
-    # ---- carries that beat a defender within 3 m ----
-    for r in pp[(pp.carry == True) & (pp.x_end > pp.x_start)].itertuples():
-        if (r.match, r.event_id) in beaten3:
-            add(r, "defender_beating_carry", "carry", r.frame_start, r.frame_end, r.end_type != "possession_loss")
+    def add(typ, r, first, last, players, **extra):
+        period = int(r["period"]); window = bounds.get(period)
+        clip_start = first - 10; clip_end = clip_start + 149                  # 15 s clips starting 1 s before the pattern
+        if not window or clip_start < window[0] or clip_end > window[1] or not (first <= last <= clip_end):
+            return
+        clips.append(dict(match=match, js_type=typ, label=JS_TYPE[typ], event_id=r["event_id"], period=period, team_id=r["team_id"],
+                          team_shortname=r["team_shortname"], time=r["time_start"], frame_a=first, frame_b=last,
+                          players=[p for p in dict.fromkeys(players) if p], **extra))
 
-    # ---- cutback options: carrier wide and deep near goal, a teammate >= 2 m behind, more central, still advanced ----
-    c = po[(po.player_in_possession_x_start >= 36) & (po.player_in_possession_y_start.abs() >= GOAL_AREA_HALF_W)
-           & (po.x_start <= po.player_in_possession_x_start - 2) & (po.x_start >= 30)
-           & (po.y_start.abs() < po.player_in_possession_y_start.abs())].sort_values(["match", "frame_start"])
-    ppi = pp.set_index(["match", "event_id"])
-    for (m, poss), g in c.groupby(["match", "associated_player_possession_event_id"]):
-        first = g.iloc[0]; clip = g[g.frame_start <= first.frame_start + 10]
-        if (m, poss) not in ppi.index:
+    for _, r in rows.iterrows():
+        key = r["associated_player_possession_event_id"]
+        if r["event_type"] == "on_ball_engagement":
+            by_possession.setdefault(key, []).append(r)
+        if r["event_type"] != "passing_option" or not option(r):
             continue
-        carrier = ppi.loc[(m, poss)]
-        passed = carrier.end_type == "pass" and carrier.completed and carrier.next_player_id in set(clip.player_id)
-        r = carrier.copy(); r["match"], r["event_id"] = m, poss
-        add(r, "cutback", "pattern", first.frame_start, carrier.next_frame_start if passed else carrier.frame_end, bool(passed),
-            n_options=len(clip), played=bool(passed))
+        # an option for a low ball pulled back from a wide, advanced carrier
+        x, y = num(r["player_in_possession_x_start"]), num(r["player_in_possession_y_start"])
+        rx, ry = num(r["x_start"]), num(r["y_start"])
+        if not (x >= 40 and abs(y) >= 8 and rx >= 32 and rx <= x - 2 and abs(ry) <= 13 and abs(ry) < abs(y)):
+            continue
+        cutbacks.setdefault(key, []).append(r)
+    for key, options in cutbacks.items():
+        options.sort(key=start)
+        groups = []
+        for r in options:
+            if groups and start(r) - start(groups[-1][0]) <= 10: groups[-1].append(r)
+            else: groups.append([r])
+        for g in groups:
+            first = g[0]
+            add("cutback", first, start(first), max(end(o) for o in g),
+                [first["player_in_possession_id"], first["player_id"]] + [o["player_id"] for o in g[1:]],
+                carrier_possession=key, option_players=[o["player_id"] for o in g])
 
-    # ---- 1-2 and third-man run: sequences of three possessions in the same phase ----
-    runs_by = {k: g for k, g in runs.groupby(["match", "player_id"])}
-    for m, g in pp.groupby("match"):
-        g = g.reset_index(drop=True)
-        for i in range(len(g) - 2):
-            A, B, C = g.iloc[i], g.iloc[i + 1], g.iloc[i + 2]
-            if not (A.team_id == B.team_id == C.team_id and A.phase_index == B.phase_index == C.phase_index):
-                continue
-            if not (A.end_type == "pass" and A.completed and B.end_type == "pass" and B.completed and C.start_type == "pass_reception"):
-                continue
-            quick = (B.frame_end - B.frame_start) <= 30
-            if not quick:
-                continue
-            pr = runs_by.get((m, C.player_id))
-            if C.player_id == A.player_id:                                   # 1-2: A -> B -> A
-                if pr is not None and C.x_start > A.x_end:
-                    gg = pr[(pr.give_and_go == True) & (pr.frame_end >= A.frame_end - 10) & (pr.frame_start <= C.frame_start + 5)]
-                    if len(gg):
-                        add(A, "one_two", "pattern", A.frame_end, C.frame_start, True)
-            elif len({A.player_id, B.player_id, C.player_id}) == 3:          # third man: A -> B -> C
-                fwd = B.pass_ang <= 67.5 if pd.notna(B.pass_ang) else False
-                broke = pd.notna(A.furthest_line_break) or pd.notna(B.furthest_line_break)
-                pressed = (m, A.event_id) in near3
-                if fwd and broke and pressed and pr is not None:
-                    rr = pr[(pr.received == True) & (pr.x_end > pr.x_start) & (pr.speed_avg >= 16)
-                            & (pr.frame_start <= B.frame_end) & (pr.frame_end >= B.frame_start - 10)]
-                    if len(rr):
-                        add(A, "third_man_run", "pattern", A.frame_end, C.frame_start, True, third_man=C.player_name)
+    for run in runs:
+        runs_by_player.setdefault((run["period"], run["player_id"]), []).append(run)
+        if not run["player_in_possession_id"] or run["player_in_possession_id"] == run["player_id"] or not option(run):
+            continue
+        kind = run["event_subtype"]
+        if kind in ("overlap", "underlap"):
+            add(kind, run, start(run), end(run), [run["player_id"]], received=yes(run["received"]))
+        elif kind == "behind" and advance(run) > 0 and (yes(run["break_defensive_line"]) or (
+                num(run["x_start"]) <= num(run["last_defensive_line_x_start"]) and num(run["x_end"]) > num(run["last_defensive_line_x_end"]))):
+            add("behind", run, start(run), end(run), [run["player_id"]], received=yes(run["received"]))
 
-    R = pd.DataFrame(rows)
-    # the 'other' baseline: passes, carries and runs that belong to no pattern
-    used = set(zip(R.match, R.event_id))
-    def other(df, kind, fa, fb, comp):
-        d = df[[(m, i) not in used for m, i in zip(df.match, df.event_id)]]
-        return pd.DataFrame(dict(match=d.match, event_id=d.event_id, label="other", kind=kind, team_id=d.team_id, team_shortname=d.team_shortname,
-                                 player_id=d.player_id, player_name=d.player_name, player_position=d.player_position, frame_a=fa(d), frame_b=fb(d),
-                                 completed=comp(d), minute_start=d.minute_start, x_start=d.x_start, y_start=d.y_start,
-                                 attacking_side=d.attacking_side, phase=d.team_in_possession_phase_type, lead_to_shot=d.lead_to_shot))
-    O = pd.concat([
-        other(P, "pass", lambda d: d.frame_end, lambda d: np.where(d.completed, d.next_frame_start, np.nan), lambda d: d.completed),
-        other(pp[pp.carry == True], "carry", lambda d: d.frame_start, lambda d: d.frame_end, lambda d: d.end_type != "possession_loss"),
-        other(runs, "run", lambda d: d.frame_start, lambda d: d.frame_end, lambda d: d.received == True)])
-    A = pd.concat([R, O], ignore_index=True)
-    teams = e.groupby("match").team_id.unique()
-    names = e.drop_duplicates("team_id").set_index("team_id").team_shortname
+    for i, a in enumerate(possessions):
+        b = possessions[i + 1] if i + 1 < len(possessions) else None
+        c = possessions[i + 2] if i + 2 < len(possessions) else None
+        eng = by_possession.get(a["event_id"], [])
+        if yes(a["carry"]) and advance(a) > 0 and any(num(g["interplayer_distance_min"]) <= 3
+                                                        and (yes(g["beaten_by_possession"]) or yes(g["beaten_by_movement"])) for g in eng):
+            add("carry", a, start(a), end(a), [a["player_id"]], completed=a["end_type"] != "possession_loss")
+        if direct_long_pass(a):
+            ok = b is not None and b["period"] == a["period"] and start(b) >= end(a) and start(b) - end(a) <= 50
+            add("direct-long-pass", a, end(a), start(b) if ok else end(a) + 10, [a["player_id"], a["player_targeted_id"]],
+                completed=a["pass_outcome"] == "successful")
+        if not completed_pass(a, b):
+            continue
+        if breaks_line(a):
+            add("line-pass", a, end(a), start(b), [a["player_id"], b["player_id"]])
+        if not completed_pass(b, c) or end(b) - start(b) > 30:
+            continue
+        if a["player_id"] == c["player_id"]:
+            cand = [r for r in runs_by_player.get((a["period"], a["player_id"]), []) if same_attack(a, r) and yes(r["give_and_go"])
+                    and start(r) >= end(a) - 5 and start(r) <= end(b) and end(r) >= start(c) - 20]
+            if cand and num(c["x_start"]) > num(a["x_end"]):
+                add("one-two", a, end(a), start(c), [a["player_id"], b["player_id"]])
+        elif a["player_id"] != b["player_id"] and b["player_id"] != c["player_id"]:
+            cand = [r for r in runs_by_player.get((a["period"], c["player_id"]), []) if same_attack(a, r)
+                    and start(r) < start(b) and end(r) >= start(c) - 20]
+            if cand:
+                run = cand[-1]
+                add("third-man", a, min(start(run), end(a)), start(c), [a["player_id"], b["player_id"], c["player_id"]])
+    return sorted(clips, key=lambda k: k["frame_a"])
+
+def classify():
+    allrows, others = [], []
+    for f in sorted(glob.glob(f"{DATA}/*/*_dynamic_events.csv")):
+        mid = f.split("/")[-2]; e, bounds = load_match(mid)
+        clips = pd.DataFrame(classify_patterns(e, bounds, int(mid)))
+        ev = e[e.team_in_possession_phase_type != "set_play"]
+        pp = ev[ev.event_type == "player_possession"].sort_values("frame_start").copy()
+        pp["next_start"], pp["next_team"] = pp.frame_start.shift(-1), pp.team_id.shift(-1)
+        info = ev.drop_duplicates("event_id").set_index("event_id")
+        # actions used by any pattern are excluded from the baseline
+        used = set(clips.event_id) if len(clips) else set()
+        if len(clips) and "carrier_possession" in clips:
+            used |= set(clips.carrier_possession.dropna())
+        for col in ["player_id", "player_name", "player_position", "minute_start", "x_start", "y_start", "attacking_side",
+                    "team_in_possession_phase_type", "lead_to_shot", "frame_end"]:
+            if len(clips): clips[col] = clips.event_id.map(info[col])
+        if len(clips):
+            clips["kind"] = clips.label.map(KIND)
+            clips["completed"] = np.select([clips.label.isin(["off_ball_run", "overlap", "underlap"]),
+                                            clips.label.isin(["defender_beating_carry", "direct_long_pass"])],
+                                           [clips.get("received", False).fillna(False), clips.get("completed", True).fillna(True)], True)
+            # cutback: did the carrier play the ball to one of the options?
+            cb = clips.label == "cutback"
+            if cb.any():
+                cp = pp.set_index("event_id")
+                def played(r):
+                    if r.carrier_possession not in cp.index: return False
+                    p = cp.loc[r.carrier_possession]
+                    return p.end_type == "pass" and p.pass_outcome == "successful" and p.player_targeted_id in r.option_players
+                clips.loc[cb, "completed"] = clips[cb].apply(played, axis=1)
+            allrows.append(clips)
+        P = pp[(pp.end_type == "pass") & ~pp.event_id.isin(used)]
+        ok = (P.pass_outcome == "successful") & (P.next_team == P.team_id)
+        C = pp[(pp.carry.astype(str) == "True") & ~pp.event_id.isin(used)]
+        R = ev[(ev.event_type == "off_ball_run") & ~ev.event_id.isin(used)]
+        for d, kind, fa, fb, comp in [(P, "pass", P.frame_end, P.next_start.where(ok), ok),
+                                      (C, "carry", C.frame_start, C.frame_end, C.end_type != "possession_loss"),
+                                      (R, "run", R.frame_start, R.frame_end, R.received.astype(str) == "True")]:
+            o = d[["match", "event_id", "period", "team_id", "team_shortname", "player_id", "player_name", "player_position", "minute_start",
+                   "x_start", "y_start", "attacking_side", "team_in_possession_phase_type", "lead_to_shot", "frame_end"]].copy()
+            o["label"], o["kind"], o["frame_a"], o["frame_b"], o["completed"] = "other", kind, fa.values, fb.values, comp.values
+            others.append(o)
+    A = pd.concat(allrows + others, ignore_index=True).rename(columns={"team_in_possession_phase_type": "phase"})
+    teams = A.groupby("match").team_id.unique()
+    names = A.drop_duplicates("team_id").set_index("team_id").team_shortname
     A["def_team_id"] = [next(t for t in teams[m] if t != tm) for m, tm in zip(A.match, A.team_id)]
     A["def_team"] = A.def_team_id.map(names)
     A["aid"] = np.arange(len(A))
+    A["team_id"] = A.team_id.astype(int); A["def_team_id"] = A.def_team_id.astype(int)
+    for c in ["player_id"]: A[c] = pd.to_numeric(A[c], errors="coerce")
     return A
 
 if __name__ == "__main__":
-    A = classify(load_events())
-    A.to_csv("play_types/data/actions.csv.gz", index=False)
+    A = classify()
+    A.drop(columns=[c for c in ["players", "option_players"] if c in A]).to_csv("play_types/data/actions.csv.gz", index=False)
     print(pd.crosstab(A.label, A.kind, margins=True))

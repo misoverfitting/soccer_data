@@ -116,3 +116,20 @@ def defender_table(X, team, hiD, nm, pos):
     D["pos_share"] = D.groupby("pos").apply(lambda g: g.top.sum() / g.faced.sum()).reindex(D.pos).to_numpy()
     D["vs_pos"] = D.share / D.pos_share
     return D[D.team == team].sort_values("cut", ascending=False)
+
+SHAPES = ["compact", "mixed", "stretched"]
+SHAPE_NICE = {"compact": "Compact / supported", "mixed": "Mixed", "stretched": "Stretched / isolated"}
+
+def add_shape(X):
+    S = pd.read_csv(f"{W}/shape.csv.gz")
+    return X.merge(S, on="aid", how="left").assign(shape=lambda d: d["shape"].fillna("unmeasured"))
+
+def shape_table(X, hiD, team=None):
+    """Per pattern and shape change: share of the pattern, integrity and danger change beyond ball movement, and outcomes.
+    team: restrict to actions that team defended."""
+    R = X[(X.label != "other") & X["shape"].isin(SHAPES)].copy(); R["hi"] = R.D_b >= hiD
+    if team: R = R[R.def_team == team]
+    T = R.groupby(["label", "shape"]).agg(n=("hi", "size"), dI_adj=("dI_adj", "mean"), dD_adj=("dD_adj", "mean"),
+                                         high_danger=("hi", "mean"), shot10=("shot10", "mean"), regain5=("regain5", "mean")).reset_index()
+    T["share"] = T.n / T.groupby("label").n.transform("sum")
+    return T

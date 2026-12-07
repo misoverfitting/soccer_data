@@ -1,0 +1,271 @@
+player_id,player_name,position,team
+211,A. Taggart,CF,Perth Glory
+218,A. Traoré,LB,Melbourne V FC
+2858,Douglas Costa,CF,Sydney FC
+3443,F. Kurto,GK,Macarthur FC
+4322,H. Sakai,RB,Auckland FC
+4792,Javi López,LB,Adelaide United
+5468,J. Brillante,RM,Western Sydney
+5521,Juan Mata,LM,Western Sydney
+5805,K. Boli,CB,Macarthur FC
+6799,M. Rojas,CF,Wellington P FC
+6871,M. Jakoliš,LW,Macarthur FC
+7252,M. Leckie,RM,Melbourne City
+7698,M. Langerak,GK,Melbourne V FC
+9175,Roderick Miranda,LCB,Melbourne V FC
+9520,S. Souprayen,LCB,Melbourne City
+10549,T. Sainsbury,CB,CC Mariners
+10623,V. Germain,CF,Macarthur FC
+11117,Z. Machach,AM,Melbourne V FC
+11885,D. Arzani,RW,Melbourne V FC
+11891,A. Behich,LB,Melbourne City
+11895,M. Jurman,LCB,Macarthur FC
+11897,J. Risdon,RB,Perth Glory
+12120,S. Khaoui,RM,Macarthur FC
+12185,L. Amos,LM,Perth Glory
+13542,B. Kraev,LW,Western Sydney
+13567,M. Antonsson,CF,Western Sydney
+14736,L. Verstraete,RM,Auckland FC
+17231,P. Klimala,CF,Sydney FC
+18573,J. Lolley,RW,Sydney FC
+18811,B. Folami,LW,Adelaide United
+19052,B. Borrello,CF,Western Sydney
+22937,Y. Cohen,RF,Melbourne City
+23418,F. Gallegos,LM,Auckland FC
+23883,J. Donachie,RCB,Western United
+23884,J. Geria,RB,Melbourne V FC
+23885,L. Thomas,GK,Western Sydney
+23909,K. Barbarouses,CF,Wellington P FC
+23922,B. Garuccio,LB,Western United
+23925,R. Kitto,LB,Adelaide United
+23926,N. Mileusnić,RW,Perth Glory
+23930,S. Roux,RWB,CC Mariners
+25534,A. Ouahim,LW,Sydney FC
+26095,A. Kuen,CF,Melbourne City
+26766,B. Vriends,RCB,Adelaide United
+26844,R. Danzaki,LW,Western United
+26920,Y. Misao,LB,Perth Glory
+26969,H. Ishige,LF,Wellington P FC
+26981,T. Okamoto,RB,Perth Glory
+26994,H. Ibusuki,CF,Western United
+27003,K. Nagasawa,RM,Wellington P FC
+28293,Léo Sena,LDM,Sydney FC
+29075,N. Vergos,CF,Melbourne V FC
+29856,A. McCalmont,LM,CC Mariners
+31147,T. Smith,RCB,Auckland FC
+33430,G. Cléùr,RB,Western Sydney
+33697,N. Pijnaker,LCB,Auckland FC
+34423,Mikael Doka,RWB,CC Mariners
+34718,J. Oluwayemi,GK,Wellington P FC
+37087,Asumah Abubakar,CF,Brisbane FC
+38673,G. May,CF,Auckland FC
+42510,S. Wootton,LCB,Wellington P FC
+42513,Z. Clough,RW,Adelaide United
+43829,N. Moreno,LW,Auckland FC
+50949,J. Barnett,RDM,Adelaide United
+50950,M. Acton,GK,Brisbane FC
+50951,J. Brimmer,LM,Auckland FC
+50955,N. Velupillay,LW,Melbourne V FC
+50959,S. Mauk,AM,Adelaide United
+50966,B. Halloran,RW,Brisbane FC
+50968,J. Delianov,GK,Adelaide United
+50971,Y. Dukuly,LW,Adelaide United
+50973,J. Caletti,RDM,Brisbane FC
+50977,J. Rawlins,RB,Melbourne V FC
+50978,C. Timmins,LDM,Newcastle
+50979,B. Fornaroli,CF,Melbourne V FC
+50980,C. Ikonomidis,RW,Macarthur FC
+50982,R. Warland,LB,Perth Glory
+50983,Dane Ingham,RB,Newcastle
+50992,K. Trewin,RCB,Melbourne City
+50994,C. Brown,LB,Brisbane FC
+50999,M. Freke,GK,Brisbane FC
+51000,J. Courtney-Perkins,LCB,Sydney FC
+51002,J. O'Shea,LDM,Brisbane FC
+51005,D. Pierias,RB,Adelaide United
+51006,T. Uskok,RCB,Macarthur FC
+51007,L. Wales,LW,Perth Glory
+51008,T. Imai,RB,Western United
+51009,R. Scott,GK,Newcastle
+51013,B. Hamill,RCB,Melbourne V FC
+51014,I. Vujica,LB,Macarthur FC
+51015,A. Rufer,DM,Wellington P FC
+51017,T. Payne,RWB,Wellington P FC
+51021,O. Sail,GK,Perth Glory
+51028,S. Sutton,LWB,Wellington P FC
+51036,Nicolas Milanovic,LW,Western Sydney
+51039,N. Smith,LWB,CC Mariners
+51043,H. Van Der Saag,RB,Brisbane FC
+51044,L. Brattan,DM,Macarthur FC
+51045,A. Cáceres,AM,Sydney FC
+51046,P. Retre,RM,Wellington P FC
+51048,J. King,CB,Sydney FC
+51050,B. Warland,LCB,Brisbane FC
+51051,C. Talbot,RB,Melbourne City
+51053,P. Wood,CF,Perth Glory
+51644,R. Grant,RCB,Sydney FC
+51646,J. Yull,LW,Adelaide United
+51648,J. Hollman,AM,Macarthur FC
+51649,A. Šušnjar,LCB,Newcastle
+51655,L. Rose,RM,Macarthur FC
+51664,J. Clisby,LB,Western Sydney
+51667,D. Hall,RCB,Auckland FC
+51668,A. Kuol,CF,CC Mariners
+51675,A. Thurgate,LM,Western United
+51678,J. Duncan,GK,Melbourne V FC
+51681,S. Ugarković,LM,Melbourne City
+51683,L. Mauragis,LWB,CC Mariners
+51685,L. Jackson,LCB,Melbourne V FC
+51686,A. Goodwin,CF,Adelaide United
+51690,R. Najjarine,RW,Western United
+51694,T. Gomulka,RM,Perth Glory
+51713,C. Elliott,RB,Auckland FC
+51714,R. Piscopo,AM,Melbourne V FC
+51717,W. Scott,LB,Macarthur FC
+51722,J. Hingert,RB,Brisbane FC
+69111,H. Bility,LCB,Brisbane FC
+104563,N. Atkinson,RB,Melbourne City
+114464,G. Ferreyra,RCB,Melbourne City
+133495,C. Howieson,RM,Auckland FC
+133498,F. De Vries,LB,Auckland FC
+133501,L. Rogerson,RW,Auckland FC
+133852,C. Hollman,RDM,Sydney FC
+133853,J. Kucharski,RW,Sydney FC
+133854,A. Segecic,LW,Sydney FC
+155687,Rafael Struick,CF,Brisbane FC
+157294,R. Teague,RDM,Melbourne V FC
+159688,J. Valadon,LDM,Melbourne V FC
+159938,S. Colakovski,LF,Wellington P FC
+159941,M. Tilio,RM,Melbourne City
+159945,M. Caputo,CF,Melbourne City
+159946,M. Sutton,GK,Western United
+163972,M. Mata,CF,Auckland FC
+170488,Vitor Feijão,RW,CC Mariners
+176224,P. Cancar,RCB,Newcastle
+179963,P. Makrillos,CF,Macarthur FC
+285188,A. Paulsen,GK,Auckland FC
+287934,Walid Shour,RDM,Brisbane FC
+330380,D. Herrington,RCB,CC Mariners
+333110,N. Acosta,RW,Brisbane FC
+458606,T. Mourdoukoutas,LCB,Perth Glory
+560882,F. Bérenguer,AM,Brisbane FC
+560893,E. Alagich,LDM,Adelaide United
+560894,A. Popovic,RCB,Sydney FC
+560895,Isaias,RDM,Adelaide United
+560898,L. Zabala,LB,Brisbane FC
+560901,H. Hore,LW,Brisbane FC
+560916,N. Botić,CF,Western United
+560917,R. Bozinovski,RM,Western United
+560983,A. Burke-Gilroy,LB,Brisbane FC
+560984,D. Williams,CF,Perth Glory
+560985,C. Cook,GK,Perth Glory
+560986,K. Jelacic,LW,Brisbane FC
+560987,T. Ostler,RW,Perth Glory
+560988,N. Blair,CF,Perth Glory
+560989,T. Mrčela,RCB,Perth Glory
+560990,A. Bonetig,LCB,Western Sydney
+560992,D. Wilmering,AM,Newcastle
+582974,M. Francois,LW,Auckland FC
+624628,J. Randall,CF,Auckland FC
+698137,I. Hughes,LCB,Wellington P FC
+698141,L. Kelly-Heald,LB,Wellington P FC
+735573,T. Aquilina,LW,Newcastle
+735574,K. Grozos,RDM,Newcastle
+735576,M. Al-Taay,LM,Western Sydney
+735578,M. Natta,LB,Newcastle
+745320,Clarismario Rodrigues,RW,Melbourne V FC
+771855,A. Lopane,LM,Melbourne City
+771856,B. Mazzeo,RF,Melbourne City
+771857,H. Politidis,LF,Melbourne City
+771859,P. Beach,GK,Melbourne City
+771861,Z. Schreiber,DM,Melbourne City
+795151,M. Memeti,LF,Melbourne City
+795500,P. Madanha,RW,Adelaide United
+795505,E. Adams,RW,Newcastle
+795506,C. Taylor,CF,Newcastle
+795507,L. Bayliss,AM,Newcastle
+795508,H. Steele,LM,CC Mariners
+795509,C. Theoharous,LW,CC Mariners
+795510,B. Kaltak,RCB,CC Mariners
+795511,N. Paull,LCB,CC Mariners
+795514,M. Di Pizio,RW,CC Mariners
+795515,W. Wilson,RW,CC Mariners
+795516,Y. Nicolaou,RB,Macarthur FC
+795520,T. Russell,RB,Western United
+795521,A. Badolato,RW,Melbourne V FC
+795523,A. Pantazopoulos,RB,Western Sydney
+795524,D. Scicluna,LM,Western Sydney
+795525,O. Priestman,RM,Western Sydney
+795526,Z. Sapsford,CF,Western Sydney
+795527,M. Grimaldi,RW,Western United
+795529,M. Ruhs,CF,Western United
+795530,N. Pennington,RM,Perth Glory
+795533,J. Carluccio,RW,Perth Glory
+795537,T. Waddingham,CF,Brisbane FC
+795541,Q. MacNicol,AM,Brisbane FC
+795544,W. Kamijo,RM,Sydney FC
+795547,Z. de Jesus,RB,Sydney FC
+796012,F. Monge,RDM,Melbourne V FC
+797295,L. Jovanovic,CF,Adelaide United
+797297,M. Scarcella,AM,Newcastle
+797298,A. Zimarino,RW,Brisbane FC
+797424,N. Duarte,CF,CC Mariners
+799091,O. Van Hattum,RM,Wellington P FC
+799092,M. Sheridan,RCB,Wellington P FC
+799453,N. Walker,LW,Wellington P FC
+800320,J. Vidic,LDM,Newcastle
+800322,J. Inserra,RB,Melbourne V FC
+800913,N. Amanatidis,CF,Brisbane FC
+808580,K. Adamson,RWB,Macarthur FC
+808608,A. Ayoubi,LW,Adelaide United
+808609,B. Brandtman,RW,CC Mariners
+809070,E. Cox,GK,Adelaide United
+809166,A. Lebib,RCB,Perth Glory
+809670,J. Lauton,RM,Western United
+809759,P. Kikianis,LCB,Adelaide United
+809826,A. Hammond,RW,Western Sydney
+809869,J. Anasmo,RW,Perth Glory
+810406,C. Shamoon,RB,Western United
+811052,L. Vickery,RW,Western United
+811820,K. Bos,LB,Melbourne V FC
+813317,T. Quintal,AM,Sydney FC
+818284,O. Lavale,CF,Western United
+818554,A. Walatee,LW,Western United
+923862,D. Peraic-Cullen,GK,CC Mariners
+923863,S. Kuzevski,RB,CC Mariners
+923864,H. Eames,RM,CC Mariners
+931987,H. Devenish-Meares,GK,Sydney FC
+957034,D. Pelekanos,RCB,Western Sydney
+957734,C. Piper,RCB,Wellington P FC
+957737,D. Leonard,LCB,Western United
+962802,R. White,AM,Adelaide United
+963054,K. Rahmani,LW,Melbourne City
+965684,L. Toomey,LW,Auckland FC
+965685,L. Gillion,LW,Auckland FC
+965691,J. Bidois,CF,Auckland FC
+965695,S. Klein,RM,Brisbane FC
+965697,L. Herrington,RCB,Brisbane FC
+965698,J. Brazete,RW,Brisbane FC
+966111,J. Pearman,CF,Perth Glory
+966112,A. Bugarija,CF,Perth Glory
+966113,W. Freney,CF,Perth Glory
+966114,A. Faisal,LW,CC Mariners
+966115,K. Ngo,LW,Perth Glory
+966116,J. Damevski,LCB,Macarthur FC
+966117,D. Bosnjak,RW,Macarthur FC
+966118,H. Sawyer,CF,Macarthur FC
+966120,B. Gibson,CF,Newcastle
+966608,O. Randazzo,RM,Macarthur FC
+967295,L. Scicluna,RDM,CC Mariners
+969676,J. Temelkovski,CF,Western Sydney
+969677,M. Vartuli,GK,Adelaide United
+970049,F. Deli,RM,Macarthur FC
+972648,L. Wong,CF,Melbourne City
+972687,L. Brooke-Smith,AM,Wellington P FC
+973077,M. Ghossaini,CF,Melbourne City
+973078,F. Talladira,LB,Adelaide United
+998256,K. Shaw,LCB,Sydney FC
+1002177,H. Crawford,RW,Adelaide United
+50963,J. Elsey,CF,Adelaide United
+560991,A. Simmons,LW,Western Sydney
+698142,F. Conchie,LM,Wellington P FC

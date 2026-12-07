@@ -116,6 +116,9 @@ export function buildIntegrity(frame,before,after,meta,data){
   let interception=0;
   for(let j=0;j<8;j++){const f=.15+j*.75/7;if(d*f<=2)continue;const pt={x:ball.x+(q.x-ball.x)*f,y:ball.y+(q.y-ball.y)*f};interception=Math.max(interception,sigmoid(k*(d*f/s.V_BALL-Math.min(...defenders.map(p=>arrival(p,pt))))));}
   const success=successAt(control,interception,ta,td,d),value=context(q,times),opponentValue=location({x:-q.x,y:-q.y});
+  const ground=(1-interception)*control,tl=d/s.V_LOFT+s.T_HANG;
+  const loft=d>15?s.LOFT_CONTROL*sigmoid(k*(eff(td,tl)-eff(ta,tl))):0;
+  const success=Math.max(ground,loft),value=context(q,times),opponentValue=location({x:-q.x,y:-q.y});
   const gainPass=success*value-(1-success)*opponentValue-ballValue;
   // A spot evaluated for a named receiver is a pass to them; otherwise the ball can also be carried there (v3).
   const carry=receiver?null:carryAt(q,value),keep=carry?carry.keep:0,gainCarry=carry?carry.gain:-Infinity;
@@ -251,6 +254,8 @@ export function buildIntegrity(frame,before,after,meta,data){
    let receiverGain=-Infinity;
    for(const p of base.receivers){const ps=base.at(p,q,{td:v.td,intercept:v.interception});receiverGain=Math.max(receiverGain,ps*v.value-(1-ps)*location({x:-q.x,y:-q.y})-ballValue);}
    cells.push({...q,...v,passValue:receiverGain});threat=Math.max(threat,v.gain);
+   // integrity counts passes and carries (v3): I = Σ V·(1 − max(P_succ, P_keep)) / Σ V
+   if(q.x*flip>=ball.x*flip-5){const w=location(q);deny+=w*(1-v.reach);weight+=w;}
   }
   const integrity=weight?deny/weight:null;
   if(metricsOnly)return {integrity};

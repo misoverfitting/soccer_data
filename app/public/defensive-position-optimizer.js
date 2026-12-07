@@ -29,9 +29,14 @@ export function optimizeDefense(scene, fitted, { direction = 'both', individual 
     pitchLength = 105, pitchWidth = 68, attackDirection = 'right',
     seed = 1, restarts = 3, searchGridStep = Math.min(5, Math.floor(pitchLength), Math.floor(pitchWidth)), minSpacing = 0.75,
   } = scene;
-  const objective = String(metric).toLowerCase();
-  if (!['integrity', 'danger', 'epv'].includes(objective)) {
-    throw new Error('Metric must be Integrity, Danger, or EPV');
+  // 'danger' is the old id of Threat, kept so saved scenes and scripts still work
+  const objective = { danger: 'threat' }[String(metric).toLowerCase()] ?? String(metric).toLowerCase();
+  if (!['integrity', 'threat', 'freedanger', 'epv'].includes(objective)) {
+    throw new Error('Metric must be Integrity, Threat, FreeDanger, or EPV');
+  }
+  const { carrier } = scene;
+  if (carrier != null && !(Number.isInteger(carrier) && carrier >= 0 && carrier < (attackers?.length ?? 0))) {
+    throw new Error('carrier must be the index of an attacker');
   }
   if (!['right', 'left'].includes(attackDirection)
       || ![pitchLength, pitchWidth].every(n => Number.isFinite(n) && n >= 1 && n <= 150)
@@ -70,16 +75,26 @@ export function optimizeDefense(scene, fitted, { direction = 'both', individual 
     }
     return [i, { vmax, amax }];
   }));
+  // Free-attacker danger projects attackers 3 s ahead, so it reads their velocities (vx, vy, m/s; default 0).
+  // Every other metric keeps scoring a static picture, as before.
+  const moving = objective === 'freedanger';
+  if (moving && !attackers.every(({ vx = 0, vy = 0 }) => Number.isFinite(vx) && Number.isFinite(vy))) {
+    throw new Error('Attacker velocities must be finite');
+  }
   const flip = attackDirection === 'right' ? 1 : -1;
   const meta = {
     pitch_length: pitchLength, pitch_width: pitchWidth,
     home_team: { id: 0 }, away_team: { id: 1 },
     home_team_side: [flip === 1 ? 'left_to_right' : 'right_to_left'],
-    players: players.map((_, id) => ({ id, team_id: id < attackers.length ? 0 : 1 })),
+    // `gk: true` marks a goalkeeper: free-attacker danger leaves goalkeepers out, as the notebook does
+    players: players.map((p, id) => ({ id, team_id: id < attackers.length ? 0 : 1,
+      ...(p.gk ? { player_role: { name: 'Goalkeeper' } } : {}) })),
   };
-  const data = { ...fitted, physical };
+  // Carries: `carrier` (an index into attackers) is the player on the ball; without it the attacker within 1.5 m
+  // of the ball carries, as in the notebook. Without fitted.carryModel the metrics count passes only.
+  const data = { ...fitted, physical, onBall: carrier == null ? [] : [{ player_id: carrier, team: 0, start: 0, end: 4, period: 1 }] };
   const frame = {
-    frame: 0, period: 1, ball_data: ball, possession: { group: 'home team' },
+    frame: 2, period: 1, ball_data: ball, possession: { group: 'home team' },
     player_data: attackers.map(({ x, y }, player_id) => ({ x, y, player_id })),
   };
   const searchPoints = objective === 'epv' ? [] : gridPoints(pitchLength, pitchWidth, searchGridStep);
@@ -91,7 +106,8 @@ export function optimizeDefense(scene, fitted, { direction = 'both', individual 
     evaluations++;
     if (prepared?.has(points)) return prepared.get(points)(layout);
     const defenderData = layout.map(({ x, y }, i) => ({ x, y, player_id: attackers.length + i }));
-    const model = buildIntegrity({ ...frame, player_data: [...frame.player_data, ...defenderData] }, null, null, meta, data);
+    const withDefenders = f => f && { ...f, player_data: [...f.player_data, ...defenderData] };
+    const model = buildIntegrity(withDefenders(frame), withDefenders(before), withDefenders(after), meta, data);
     if (model.reason) throw new Error(model.reason);
     if (prepared) {
       const scorer = model.prepareStationaryIntegrity(points, objective === 'danger');
@@ -99,7 +115,8 @@ export function optimizeDefense(scene, fitted, { direction = 'both', individual 
       return scorer(layout);
     }
     if (objective === 'epv') return model.ballValue;
-    if (objective === 'danger') {
+    if (objective === 'freedanger') return model.freeDanger().danger;
+    if (objective === 'threat') {
       let peak = -Infinity;
       for (const q of points) peak = Math.max(peak, model.evaluate(q).gain);
       return peak;
@@ -109,7 +126,7 @@ export function optimizeDefense(scene, fitted, { direction = 'both', individual 
     for (const q of points) {
       if (q.x * flip < ball.x * flip - 5) continue;
       const weight = model.location(q);
-      denied += weight * (1 - model.evaluate(q).success);
+      denied += weight * (1 - model.evaluate(q).reach);   // passes and carries, as in the viewer
       total += weight;
     }
     if (!(total > 0)) throw new Error('No positive location value on the integrity grid');
@@ -177,7 +194,7 @@ export function optimizeDefense(scene, fitted, { direction = 'both', individual 
   // Keep the full pitch grid as a fallback when the coarse grid misses the narrow region ahead of the ball.
   const coarse = objective === 'integrity' && !searchPoints.some(q => q.x * flip >= ball.x * flip - 5)
     ? finalPoints : searchPoints;
-  const useFinal = coarse === finalPoints || searchGridStep === 1 || objective === 'epv';
+  const useFinal = coarse === finalPoints || searchGridStep === 1 || gridless;
   const report = (layout, value) => ({
     value,
     defenders: layout.map((p, i) => ({ id: defenders[i].id ?? i + 1, ...p })),

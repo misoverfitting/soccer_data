@@ -42,6 +42,7 @@ body:not(.report-open) main { display: grid; align-content: center; justify-item
 .pitch i:nth-child(3), .pitch b:nth-child(5) { left: -1px; }
 .pitch b:nth-child(4), .pitch b:nth-child(6) { right: -1px; }
 .intro { text-align: center; }
+.intro .deck { margin-top: 32px; }
 .eyebrow { font: 700 11px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .13em; color: var(--lime); margin: 0 0 14px; }
 h1 { font-size: clamp(3.65rem, 10vw, 8.6rem); line-height: .88; letter-spacing: -.083em; margin: 0; font-weight: 750; text-wrap: balance; }
 h1 span { color: var(--lime); }

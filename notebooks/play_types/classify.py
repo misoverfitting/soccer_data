@@ -2,6 +2,7 @@
 Run from notebooks/. Rules follow the JS line for line; each pattern occurrence becomes one row, measured from its
 first frame to its last. Actions belonging to no pattern are kept as the 'other' baseline."""
 import glob
+from pathlib import Path
 import numpy as np, pandas as pd
 
 DATA = "../data/matches"
@@ -35,7 +36,7 @@ def load_match(mid):
     return e, bounds
 
 def load_events():
-    return pd.concat([load_match(f.split("/")[-2])[0] for f in sorted(glob.glob(f"{DATA}/*/*_dynamic_events.csv"))], ignore_index=True)
+    return pd.concat([load_match(Path(f).parent.name)[0] for f in sorted(glob.glob(f"{DATA}/*/*_dynamic_events.csv"))], ignore_index=True)
 
 # ---------- helpers mirroring the JS ----------
 start = lambda r: num(r["frame_start"]); end = lambda r: num(r["frame_end"])
@@ -141,7 +142,7 @@ def classify_patterns(events, bounds, match):
 def classify():
     allrows, others = [], []
     for f in sorted(glob.glob(f"{DATA}/*/*_dynamic_events.csv")):
-        mid = f.split("/")[-2]; e, bounds = load_match(mid)
+        mid = Path(f).parent.name; e, bounds = load_match(mid)
         clips = pd.DataFrame(classify_patterns(e, bounds, int(mid)))
         ev = e[e.team_in_possession_phase_type != "set_play"]
         pp = ev[ev.event_type == "player_possession"].sort_values("frame_start").copy()

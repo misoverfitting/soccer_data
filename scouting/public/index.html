@@ -21,12 +21,11 @@
       <p class="deck">See which attacking patterns trouble each defence.</p>
     </section>
     <div class="picker" id="picker">
-      <label for="team">Select a defending team</label>
-      <div class="select-wrap"><select id="team" disabled><option value="">Loading teams…</option></select></div>
+      <div class="select-wrap"><select id="team" aria-label="Defending team" disabled><option value="">Loading teams…</option></select></div>
       <p id="load-error" role="alert" hidden></p>
     </div>
     <div id="report" hidden></div>
   </main>
-  <footer><span>Opposition Scout</span><span id="coverage"></span></footer>
+  <footer><span id="coverage"></span></footer>
 </body>
 </html>

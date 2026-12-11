@@ -21,6 +21,7 @@ After updating the source caches under `notebooks/play_types/data`, run these co
 python3 -m pip install numpy==2.3.1 pandas==2.3.0 scikit-learn==1.9.1 scipy nbformat mplsoccer
 cd notebooks
 python3 -X utf8 play_types/move_windows.py
+python3 -X utf8 play_types/dashboard_epv.py
 cd ..
 python3 scouting/build_reports.py
 ```
@@ -32,3 +33,5 @@ The in-app methodology explains the denominators and sample minimums. Shape spli
 The move-window generator uses the same tracking inputs and three-second danger model as the notebook. It searches reachable positions from each defender's move-start position and velocity. At the end frame it compares actual danger to the lowest danger found by moving the defender alone. Cutbacks with a missing or late run link are excluded from attribution. To include defender-beating carries, add reviewed take-on frames in \`notebooks/play_types/data/take_ons.csv\` with columns \`match,event_id,frame\`. The carry window ends 20 frames after the annotated frame. Annotations use the carrier possession's event ID.
 
 Commit the generated move attribution cache and the tracking replay JSON together with the refreshed report bundle. Example replays use SkillCorner's out-of-possession phase tags for the defensive shape timeline. The dashboard shows when an example lacks a valid move window.
+
+The report builder measures regains within ten seconds of a tagged action ending in the same half. Adjusted EPV uses the contextual ball value at the benchmark start and end frames and the same ball-movement baseline as danger and integrity. If replay files already exist, use the EPV script’s --refresh-replay-tracks option to refresh only their player coordinates while preserving the chart samples.

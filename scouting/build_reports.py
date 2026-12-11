@@ -6,10 +6,14 @@ from pathlib import Path
 import re
 import sys
 
+import numpy as np
+import pandas as pd
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "notebooks/play_types/data"
 sys.path.insert(0, str(DATA.parent))
 from analyse import NICE, adjust, defender_table, load, names, positions
+from classify import load_events
 
 MIN_ACTIONS = 20
 
@@ -23,8 +27,8 @@ def metrics(rows, high):
     return dict(
         actions=len(rows), matches=rows.match.nunique(), scored=len(measured),
         high=int((measured >= high).sum()),
-        shots=int(rows.shot10.sum()), regains=int(rows.regain5.sum()),
-        danger=number(rows.dD_adj.mean()), integrity=number(rows.dI_adj.mean()),
+        shots=int(rows.shot10.sum()), regains=int(rows.regain10.sum()),
+        danger=number(rows.dD_adj.mean()), integrity=number(rows.dI_adj.mean()), epv=number(rows.dEPV_adj.mean()),
     )
 
 
@@ -76,6 +80,16 @@ def findings(patterns):
             insights.append(dict(title="Where they limited shots", pattern=hold["id"],
                                  text=f"{team['shots']} of {team['actions']} {hold['name'].lower()} actions led to a shot "
                                       f"within 10 seconds, {percentage_pair(team, league, 'shots')}."))
+    if not insights:
+        common = max(patterns, key=lambda p: p["team"]["actions"])
+        team = common["team"]
+        insights.append(dict(title="Most frequent pattern", pattern=common["id"],
+                             text=f"Faced {team['actions']} {common['name'].lower()} actions across {team['matches']} matches."))
+        recovery = max(patterns, key=lambda p: (p["team"]["regains"], p["team"]["actions"]))
+        team, league = recovery["team"], recovery["league"]
+        insights.append(dict(title="Where they won the ball back", pattern=recovery["id"],
+                             text=f"Regained possession within 10 seconds on {team['regains']} of {team['actions']} actions, "
+                                  f"{percentage_pair(team, league, 'regains')}."))
     return insights
 
 
@@ -95,16 +109,33 @@ def defenders(rows, team_name, high, player_names, player_positions):
     return result
 
 
+def regains_within_10(actions, events):
+    """Find the first opposing possession at or after the end, within the same half."""
+    possessions = events[events.event_type == "player_possession"]
+    for (match, period, team), rows in actions.groupby(["match", "period", "team_id"]):
+        starts = np.sort(possessions.loc[
+            (possessions.match == match) & (possessions.period == period) &
+            (possessions.team_id != str(team)), "frame_start"].to_numpy())
+        starts = np.append(starts, np.inf)
+        ends = rows.frame_b.fillna(rows.frame_a).to_numpy()
+        yield pd.Series(starts[np.searchsorted(starts, ends)] <= ends + 100, index=rows.index)
+
+
 def main():
     os.chdir(ROOT / "notebooks")
     actions, scored = load()
     high = float(scored.loc[scored.label == "other", "D_b"].quantile(0.9))
     if not 0 < high < 1:
         raise ValueError("Missing high-danger calibration")
+    scored = scored.merge(pd.read_csv(DATA / "dashboard_epv.csv.gz"), on=["aid", "match"], how="left",
+                          validate="one_to_one")
+    scored["dEPV"] = scored.EPV_b - scored.EPV_a
     adjusted = adjust(scored)
-    columns = ["aid", "match", "D_b", "dD_adj", "dI_adj", "top_def", "top_cut"]
-    rows = actions[actions.label != "other"].merge(adjusted[columns], on=["aid", "match"], how="left", validate="one_to_one")
-    if rows.empty or set(rows.label) != set(NICE) - {"other"} or rows[["shot10", "regain5"]].isna().any().any():
+    actions = actions[actions.label != "other"].copy()
+    actions["regain10"] = pd.concat(regains_within_10(actions, load_events()))
+    columns = ["aid", "match", "D_b", "dD_adj", "dI_adj", "dEPV_adj", "top_def", "top_cut"]
+    rows = actions.merge(adjusted[columns], on=["aid", "match"], how="left", validate="one_to_one")
+    if rows.empty or set(rows.label) != set(NICE) - {"other"} or rows[["shot10", "regain10"]].isna().any().any():
         raise ValueError("Incomplete play-type or outcome data")
     example_dir = ROOT / "scouting/public/examples"
     rows["has_example"] = rows.aid.map(lambda aid: (example_dir / f"{aid}.json").is_file())
@@ -117,7 +148,7 @@ def main():
                  examples=group.loc[group.has_example, "aid"].astype(int).tolist())
             for key, group in team.groupby("label")
         ]
-        patterns.sort(key=lambda p: (-p["team"]["actions"], p["name"]))
+        patterns.sort(key=lambda p: (-(rate(p["team"], "high") if p["team"]["scored"] else -1), p["name"]))
         teams.append(dict(
             id=re.sub("[^a-z0-9]+", "-", team_name.lower()).strip("-"), name=team_name,
             summary=metrics(team, high), patterns=patterns, insights=findings(patterns),
@@ -125,7 +156,7 @@ def main():
             defenders=defenders(rows, team_name, high, player_names, player_positions),
         ))
     digest = hashlib.sha256()
-    for path in sorted([DATA / "actions_out.csv.gz", DATA / "players.csv", *DATA.glob("scores_*.csv*"), *DATA.glob("move_attribution_*.csv.gz")]):
+    for path in sorted([DATA / "actions_out.csv.gz", DATA / "players.csv", DATA / "dashboard_epv.csv.gz", *DATA.glob("scores_*.csv*"), *DATA.glob("move_attribution_*.csv.gz")]):
         digest.update(path.read_bytes())
     report = dict(season="2024/25", competition="A-League Men", source=digest.hexdigest()[:12],
                   threshold=number(high), sampleMinimum=MIN_ACTIONS, league=metrics(rows, high), teams=teams)

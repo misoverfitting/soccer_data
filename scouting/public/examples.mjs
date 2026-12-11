@@ -11,6 +11,24 @@ function colorOf(shape) {
   return SHAPES[shape] ?? FALLBACK[index % FALLBACK.length];
 }
 
+function replayFrame(samples, time) {
+  const index = Math.max(0, samples.findLastIndex(sample => sample.t <= time));
+  const frame = samples[index];
+  const next = samples[index + 1];
+  if (!next || time === frame.t || frame.players.some(player => player.length < 4)) return frame;
+  const byId = new Map(next.players.map(player => [player[3], player]));
+  const duration = next.t - frame.t;
+  const fraction = (time - frame.t) / duration;
+  return { ...frame, players: frame.players.flatMap(([x, y, attacking, id]) => {
+    const destination = byId.get(id);
+    if (!destination) return [[x, y, attacking]];
+    const dx = destination[0] - x;
+    const dy = destination[1] - y;
+    return Math.hypot(dx, dy) <= 12 * duration + 0.02
+      ? [[x + dx * fraction, y + dy * fraction, attacking]] : [];
+  }) };
+}
+
 function drawPitch(canvas, frame) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(7.5, 0, 0, 7.5, 420, 285);
@@ -80,18 +98,31 @@ export function showExamples(pattern, trigger) {
   dialog.className = 'examples-dialog';
   dialog.innerHTML = `
     <header><div><p class="eyebrow">Tracking replay</p><h2 id="replay-title"></h2></div>
+      <div class="replay-nav">
+        <button class="replay-icon" data-prev aria-label="Previous clip"><span aria-hidden="true">←</span></button>
+        <span data-counter></span>
+        <button class="replay-icon" data-next aria-label="Next clip"><span aria-hidden="true">→</span></button>
+      </div>
       <button class="jump" data-close aria-label="Close examples">Close</button></header>
-    <div class="replay-nav"><button class="jump" data-prev>Previous</button>
-      <span data-counter></span><button class="jump" data-next>Next</button></div>
     <p data-status role="status"></p>
     <div data-view hidden>
-      <p data-meta></p>
-      <canvas width="840" height="570" data-pitch aria-label="Player and ball positions"></canvas>
-      <div class="replay-controls"><button class="jump" data-play>Play</button>
-        <input data-seek type="range" min="0" value="0" step="0.05" aria-label="Replay time">
-        <output data-time></output></div>
-      <div data-shapes class="shape-timeline" aria-hidden="true"></div>
-      <p data-shape></p><p data-change></p>
+      <div class="replay-media">
+        <div class="replay-pitch">
+          <span class="replay-team left-team" data-left-team></span>
+          <canvas width="840" height="570" data-pitch aria-label="Player and ball positions"></canvas>
+          <span class="replay-team right-team" data-right-team></span>
+        </div>
+        <div class="replay-controls">
+          <button class="replay-icon" data-play aria-label="Play"><span aria-hidden="true">▶</span></button>
+          <div class="replay-progress">
+            <p data-shape></p>
+            <div class="replay-scrubber">
+              <div data-shapes class="shape-timeline" aria-hidden="true"></div>
+              <input data-seek type="range" min="0" value="0" step="0.05" aria-label="Replay progress">
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="replay-charts">
         <figure><figcaption data-danger>Danger</figcaption><canvas width="420" height="100" data-d-chart aria-label="Danger across the replay"></canvas></figure>
         <figure><figcaption data-integrity>Integrity</figcaption><canvas width="420" height="100" data-i-chart aria-label="Integrity across the replay"></canvas></figure>
@@ -102,19 +133,15 @@ export function showExamples(pattern, trigger) {
   const play = el('[data-play]');
   const status = el('[data-status]');
   const view = el('[data-view]');
-  let index = 0, clip, timer, request;
-  const signed = value => `${value >= 0 ? '+' : ''}${value.toFixed(3)}`;
+  let index = 0, clip, timer, request, playbackStart;
   dialog.setAttribute('aria-labelledby', 'replay-title');
   el('h2').textContent = pattern.name;
 
   function render() {
     const time = Number(seek.value);
-    const frame = clip.frames.findLast(sample => sample.t <= time) ?? clip.frames[0];
-    el('[data-time]').value = `${time.toFixed(1)} s`;
-    el('[data-shape]').textContent = `Defensive shape · ${nameOf(frame.shape)}`;
-    el('[data-shape]').style.borderColor = colorOf(frame.shape);
-    const timeline = el('[data-shapes]');
-    timeline.style.setProperty('--replay-position', (100 * time / (Number(seek.max) || 1)) + '%');
+    const frame = replayFrame(clip.frames, time);
+    el('[data-shape]').textContent = nameOf(frame.shape);
+    el('[data-shape]').style.color = colorOf(frame.shape);
     drawPitch(el('[data-pitch]'), frame);
     for (const [metric, label, selector, color] of [
       [0, 'Danger', 'd', '#f1bc85'], [1, 'Integrity', 'i', '#9ae1cd'],
@@ -125,10 +152,15 @@ export function showExamples(pattern, trigger) {
     }
   }
 
+  function playbackIcon(playing) {
+    play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    play.firstElementChild.textContent = playing ? 'Ⅱ' : '▶';
+  }
+
   function pause() {
     clearInterval(timer);
     timer = undefined;
-    play.textContent = 'Play';
+    playbackIcon(false);
   }
 
   async function load() {
@@ -148,10 +180,8 @@ export function showExamples(pattern, trigger) {
       clip = loaded;
       seek.max = clip.frames.at(-1).t;
       seek.value = 0;
-      el('[data-meta]').textContent = `${clip.attack} attacking · ${clip.defense} defending · ${clip.clock}`;
-      el('[data-change]').textContent = clip.change
-        ? `During the move · Danger ${signed(clip.change[0])} · Integrity ${signed(clip.change[1])}`
-        : 'Move-window change unavailable for this example.';
+      el('[data-left-team]').textContent = clip.attack;
+      el('[data-right-team]').textContent = clip.defense;
       el('[data-shapes]').replaceChildren(...clip.frames.slice(0, -1).map((sample, i) => {
         const segment = document.createElement('span');
         segment.style.background = colorOf(sample.shape);
@@ -167,14 +197,17 @@ export function showExamples(pattern, trigger) {
     }
   }
 
-  seek.addEventListener('input', render);
+  seek.addEventListener('input', () => {
+    if (timer) playbackStart = performance.now() - Number(seek.value) * 1000;
+    render();
+  });
   play.addEventListener('click', () => {
     if (timer) { pause(); return; }
     if (Number(seek.value) >= Number(seek.max)) seek.value = 0;
-    const start = performance.now() - Number(seek.value) * 1000;
-    play.textContent = 'Pause';
+    playbackStart = performance.now() - Number(seek.value) * 1000;
+    playbackIcon(true);
     timer = setInterval(() => {
-      seek.value = Math.min((performance.now() - start) / 1000, Number(seek.max));
+      seek.value = Math.min((performance.now() - playbackStart) / 1000, Number(seek.max));
       render();
       if (Number(seek.value) >= Number(seek.max)) pause();
     }, 50);

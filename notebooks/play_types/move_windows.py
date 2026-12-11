@@ -40,6 +40,27 @@ def window(action, events, take_ons):
     return first, last
 
 
+def replay_players(frame_numbers, flip, team_id):
+    """Hide off-pitch estimates and segments that imply implausible player speed."""
+    tracks = [{pid: (x, y) for pid, (x, y, _) in g["get_frame"](frame)[0].items()
+               if pid in g["pid_team"] and abs(x) <= 52.5 and abs(y) <= 34}
+              for frame in frame_numbers]
+    output = []
+    for i, frame in enumerate(frame_numbers):
+        visible = []
+        for pid, (x, y) in tracks[i].items():
+            for neighbor in (i - 1, i + 1):
+                if 0 <= neighbor < len(tracks) and pid in tracks[neighbor]:
+                    dx, dy = np.subtract(tracks[neighbor][pid], (x, y))
+                    seconds = abs(frame_numbers[neighbor] - frame) / FPS
+                    if np.hypot(dx, dy) <= 12 * seconds:
+                        visible.append([round(x * flip, 2), round(y * flip, 2),
+                                        g["pid_team"][pid] == team_id, pid])
+                        break
+        output.append(visible)
+    return output
+
+
 def score_match(match, actions, take_ons, examples):
     g["use_match"](str(match))
     events = g["events"].drop_duplicates("event_id").set_index("event_id")
@@ -109,17 +130,15 @@ def score_match(match, actions, take_ons, examples):
         team_phases = period[period.team_in_possession_id == action.team_id]
         frames = []
         flip = -1 if action.attacking_side == "right_to_left" else 1
-        for frame in sorted(set(range(clip_start, clip_end + 1, 2)) | {first, last}):
-            if not clip_start <= frame <= clip_end:
-                continue
-            players, ball = g["get_frame"](frame)
+        frame_numbers = sorted(f for f in set(range(clip_start, clip_end + 1, 2)) | {first, last}
+                               if clip_start <= f <= clip_end)
+        for frame, visible in zip(frame_numbers, replay_players(frame_numbers, flip, action.team_id)):
+            _, ball = g["get_frame"](frame)
             shape = team_phases[(team_phases.frame_start <= frame) & (frame <= team_phases.frame_end)]
             shape_name = None if shape.empty else shape.iloc[-1].team_out_of_possession_phase_type
             frames.append(dict(
                 t=round((frame - clip_start) / FPS, 2),
-                players=[[round(x * flip, 2), round(y * flip, 2), g["pid_team"].get(pid) == action.team_id]
-                         for pid, (x, y, _) in players.items()
-                         if pid in g["pid_team"] and np.isfinite((x, y)).all()],
+                players=visible,
                 ball=None if ball is None or not np.isfinite(ball[:2]).all() else [round(float(ball[0] * flip), 2), round(float(ball[1] * flip), 2)],
                 shape=shape_name if pd.notna(shape_name) else None,
                 scores=measured(frame),

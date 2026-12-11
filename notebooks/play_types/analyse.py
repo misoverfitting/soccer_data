@@ -32,9 +32,10 @@ def adjust(X):
     kind, and keep the part ball movement doesn't explain."""
     X = X.copy()
     for k in ["pass", "carry", "run"]:
-        base = X[(X.kind == k) & (X.label == "other")].dropna(subset=["dI", "dD"])
+        ordinary = X[(X.kind == k) & (X.label == "other")]
         feats = lambda d: np.column_stack([d.bx_a, d.dx, d.bx_b ** 2, d.by_b.abs(), d.by_a.abs()])
-        for v in ["dI", "dD"]:
+        for v in ["dI", "dD", *(["dEPV"] if "dEPV" in X else [])]:
+            base = ordinary.dropna(subset=[v] if v == "dEPV" else ["dI", "dD"])
             lr = LinearRegression().fit(feats(base), base[v])
             sel = (X.kind.map(BASE_KIND) == k) & X[v].notna()
             X.loc[sel, v + "_adj"] = X.loc[sel, v] - lr.predict(feats(X[sel]))

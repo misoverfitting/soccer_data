@@ -9,7 +9,7 @@ const metrics = { high: 'High danger', shots: 'Shot within 10 s', regains: 'Rega
 const summaryTitles = {
   high: 'Resulted in high danger',
   shots: 'Yielded a shot within 10 seconds',
-  regains: 'Were able to regain possession within 10s',
+  regains: 'Regained possession within 10s',
 };
 const adjusted = { danger: 'Danger', integrity: 'Integrity', epv: 'EPV' };
 const escape = value => String(value).replace(/[&<>"']/g, character => ({

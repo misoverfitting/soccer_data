@@ -18,10 +18,17 @@ From the repository root, run `node scouting/server.mjs` and open [localhost:300
 After updating the source caches under `notebooks/play_types/data`, run these commands from the repository root:
 
 ```sh
-python3 -m pip install numpy==2.3.1 pandas==2.3.0 scikit-learn==1.9.1
+python3 -m pip install numpy==2.3.1 pandas==2.3.0 scikit-learn==1.9.1 scipy nbformat mplsoccer
+cd notebooks
+python3 -X utf8 play_types/move_windows.py
+cd ..
 python3 scouting/build_reports.py
 ```
 
 Commit the updated `scouting/public/reports.json` and redeploy. If the source competition or season changes, update the metadata in `build_reports.py` before generating. The snapshot includes an input fingerprint. It contains aggregate results and defender names from the player lookup. The Docker image ships only the public bundle and the web server.
 
 The in-app methodology explains the denominators and sample minimums. Shape splits from PR #32 are outside this snapshot. The cached attribution data supports player-level video leads without inferring a weak side from a player's nominal position.
+
+The move-window generator uses the same tracking inputs and three-second danger model as the notebook. It searches reachable positions from each defender's move-start position and velocity. At the end frame it compares actual danger to the lowest danger found by moving the defender alone. Cutbacks with a missing or late run link are excluded from attribution. To include defender-beating carries, add reviewed take-on frames in \`notebooks/play_types/data/take_ons.csv\` with columns \`match,event_id,frame\`. The carry window ends 20 frames after the annotated frame. Annotations use the carrier possession's event ID.
+
+Commit the generated move attribution cache and the tracking replay JSON together with the refreshed report bundle. Example replays use SkillCorner's out-of-possession phase tags for the defensive shape timeline. The dashboard shows when an example lacks a valid move window.

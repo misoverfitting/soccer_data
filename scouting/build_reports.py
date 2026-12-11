@@ -89,7 +89,7 @@ def defenders(rows, team_name, high, player_names, player_positions):
             name=str(player.name) if isinstance(player.name, str) else f"Player {int(player.player_id)}",
             position=player.pos if isinstance(player.pos, str) else "—",
             faced=int(player.faced), named=int(player.top), matches=int(player.matches),
-            vsPosition=number(player.vs_pos), high=int(player.hi),
+            vsPosition=number(player.vs_pos), high=int(player.hi), meanCut=number(player.cut / player.top),
             patterns=[dict(name=NICE[key], count=int(count)) for key, count in high_cases.label.value_counts().head(3).items()],
         ))
     return result
@@ -106,22 +106,26 @@ def main():
     rows = actions[actions.label != "other"].merge(adjusted[columns], on=["aid", "match"], how="left", validate="one_to_one")
     if rows.empty or set(rows.label) != set(NICE) - {"other"} or rows[["shot10", "regain5"]].isna().any().any():
         raise ValueError("Incomplete play-type or outcome data")
+    example_dir = ROOT / "scouting/public/examples"
+    rows["has_example"] = rows.aid.map(lambda aid: (example_dir / f"{aid}.json").is_file())
     league_patterns = {key: metrics(group, high) for key, group in rows.groupby("label")}
     player_names, player_positions = names(), positions()
     teams = []
     for team_name, team in rows.groupby("def_team"):
         patterns = [
-            dict(id=key, name=NICE[key], team=metrics(group, high), league=league_patterns[key])
+            dict(id=key, name=NICE[key], team=metrics(group, high), league=league_patterns[key],
+                 examples=group.loc[group.has_example, "aid"].astype(int).tolist())
             for key, group in team.groupby("label")
         ]
         patterns.sort(key=lambda p: (-p["team"]["actions"], p["name"]))
         teams.append(dict(
             id=re.sub("[^a-z0-9]+", "-", team_name.lower()).strip("-"), name=team_name,
             summary=metrics(team, high), patterns=patterns, insights=findings(patterns),
+            attributed=int(team.top_def.notna().sum()),
             defenders=defenders(rows, team_name, high, player_names, player_positions),
         ))
     digest = hashlib.sha256()
-    for path in sorted([DATA / "actions_out.csv.gz", DATA / "players.csv", *DATA.glob("scores_*.csv*")]):
+    for path in sorted([DATA / "actions_out.csv.gz", DATA / "players.csv", *DATA.glob("scores_*.csv*"), *DATA.glob("move_attribution_*.csv.gz")]):
         digest.update(path.read_bytes())
     report = dict(season="2024/25", competition="A-League Men", source=digest.hexdigest()[:12],
                   threshold=number(high), sampleMinimum=MIN_ACTIONS, league=metrics(rows, high), teams=teams)

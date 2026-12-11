@@ -6,6 +6,7 @@ const publicFile = name => readFile(new URL(`./public/${name}`, import.meta.url)
 const routes = await Promise.all([
   ['/', 'text/html; charset=utf-8', publicFile('index.html')],
   ['/styles.css', 'text/css; charset=utf-8', publicFile('styles.css')],
+  ['/examples.mjs', 'text/javascript; charset=utf-8', publicFile('examples.mjs')],
   ['/scout.mjs', 'text/javascript; charset=utf-8', publicFile('scout.mjs')],
   ['/reports.json', 'application/json; charset=utf-8', publicFile('reports.json')],
   ['/health', 'text/plain; charset=utf-8', Buffer.from('ok\n')],
@@ -14,12 +15,23 @@ const files = new Map(routes);
 if (!JSON.parse(files.get('/reports.json').content).teams.length) throw new Error('No scouting reports available');
 
 const port = Number(process.env.PORT ?? 3000);
-createServer((request, response) => {
+createServer(async (request, response) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
   }
-  const file = files.get(request.url?.split('?')[0]);
+  const path = request.url?.split('?')[0];
+  let file = files.get(path);
+  if (/^\/examples\/\d+\.json$/.test(path)) {
+    try {
+      file = { type: 'application/json; charset=utf-8', content: await publicFile(path.slice(1)) };
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        response.writeHead(500).end('Replay unavailable');
+        return;
+      }
+    }
+  }
   if (!file) {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
     return;

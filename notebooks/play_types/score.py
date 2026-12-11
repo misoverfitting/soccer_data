@@ -1,4 +1,4 @@
-"""Integrity (v3) and danger (two runners, 3 s) at the start (a) and end (b) of each action, and danger attribution at (b)."""
+"""Integrity (v3) and danger (two runners, 3 s) at the start (a) and end (b) of each action."""
 # Run from notebooks/:  python play_types/score.py <part> <n_parts>   (each part takes a share of the matches)
 import os, sys, time
 import numpy as np, pandas as pd
@@ -37,10 +37,8 @@ for m_ in matches:
             if pd.isna(F):
                 continue
             F = int(F); c = cache.get((m_, r.team_id, F))
-            need_attr = tag == "b" and r.label != "other"
-            if c is not None and not (need_attr and pd.isna(getattr(c, "top_def", np.nan))):
+            if c is not None:
                 rec.update({f"I_{tag}": c.I, f"D_{tag}": c.D, f"bx_{tag}": c.bx, f"by_{tag}": c.by})
-                if need_attr: rec.update(top_def=c.top_def, top_cut=c.top_cut, top_I=c.top_I, top_Igain=c.top_Igain)
                 continue
             try:
                 s, b = g["frame_state"](F, r.team_id, r.attacking_side)
@@ -48,17 +46,6 @@ for m_ in matches:
                     continue
                 m = g["Moment"](s, b, holder(F)); fd = g["FastDanger"](m)
                 rec[f"I_{tag}"] = m.I0; rec[f"D_{tag}"] = float(fd()); rec[f"bx_{tag}"] = b[0]; rec[f"by_{tag}"] = b[1]
-                if need_attr:
-                    try:
-                        sp, _ = g["frame_state"](F - 10, r.team_id, r.attacking_side)
-                        if sp is not None and len(sp) and "player_id" in sp:
-                            at = pd.DataFrame(g["attribute_moment"](m, sp, 1.0))
-                            if len(at):
-                                top = at.sort_values("missed_D", ascending=False).iloc[0]
-                                rec.update(top_def=top.player_id, top_cut=top.missed_D,
-                                           top_I=at.sort_values("missed_I", ascending=False).iloc[0].player_id, top_Igain=at.missed_I.max())
-                    except Exception as ex:
-                        rec["attr_err"] = str(ex)[:60]
             except Exception as ex:
                 rec[f"err_{tag}"] = str(ex)[:60]
         out.append(rec)

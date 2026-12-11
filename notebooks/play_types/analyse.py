@@ -13,6 +13,16 @@ def load():
     A = pd.read_csv(f"{W}/actions_out.csv.gz", low_memory=False)
     S = pd.concat([pd.read_csv(f) for f in glob.glob(f"{W}/scores_*.csv*")], ignore_index=True)
     S = S.drop_duplicates("aid")
+    # Endpoint metrics keep the benchmark sample. Attribution requires a move-window result.
+    S = S.drop(columns=["top_def", "top_cut", "top_I", "top_Igain"], errors="ignore")
+    parts = sorted(glob.glob(f"{W}/move_attribution_*.csv.gz"))
+    if parts:
+        attribution = pd.concat([pd.read_csv(path) for path in parts], ignore_index=True)
+        attribution = attribution.reindex(columns=["aid", "match", "top_def", "top_cut"])
+        S = S.merge(attribution, on=["aid", "match"], how="left", validate="one_to_one")
+    else:
+        S["top_def"] = np.nan
+        S["top_cut"] = np.nan
     X = S.merge(A, on=["aid", "match"], suffixes=("", "_a"))
     X["dI"], X["dD"], X["dx"] = X.I_b - X.I_a, X.D_b - X.D_a, X.bx_b - X.bx_a
     return A, X
@@ -112,7 +122,10 @@ def defender_table(X, team, hiD, nm, pos):
         d = R[R.top_def == pid]
         rows.append(dict(player_id=pid, name=nm.get(pid), team=t, pos=pos.get(pid), matches=len(ms), faced=n_faced, top=len(d),
                          share=len(d) / n_faced, hi=d.hi.sum(), cut=d.top_cut.sum()))
-    D = pd.DataFrame(rows)
+    D = pd.DataFrame(rows, columns=["player_id", "name", "team", "pos", "matches", "faced",
+                                    "top", "share", "hi", "cut"])
+    if D.empty:
+        return D.assign(pos_share=np.nan, vs_pos=np.nan)
     D["pos_share"] = D.groupby("pos").apply(lambda g: g.top.sum() / g.faced.sum()).reindex(D.pos).to_numpy()
     D["vs_pos"] = D.share / D.pos_share
     return D[D.team == team].sort_values("cut", ascending=False)

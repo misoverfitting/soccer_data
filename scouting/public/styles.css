@@ -127,3 +127,20 @@ th small { margin-left: 3px; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.examples-dialog { width: min(94vw, 760px); max-height: 92dvh; padding: clamp(16px, 4vw, 28px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
+.examples-dialog::backdrop { background: #10231dcc; }
+.examples-dialog header, .replay-nav, .replay-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.examples-dialog h2, .examples-dialog p, .examples-dialog figure { margin: 0; }
+.replay-nav { margin-block: 12px; }
+.examples-dialog [data-pitch] { width: 100%; max-height: 49dvh; object-fit: contain; background: #142b27; border-radius: 8px; display: block; margin-block: 8px; }
+.replay-controls input { flex: 1; min-width: 50px; accent-color: #417e70; }
+.replay-controls output { min-width: 48px; text-align: right; }
+.shape-timeline { position: relative; display: flex; height: 10px; overflow: hidden; border-radius: 6px; margin-block: 8px; }
+.examples-dialog [data-shape] { border-inline-start: 5px solid; padding-inline-start: 8px; text-transform: capitalize; }
+.examples-dialog [data-change] { margin-block: 8px; font-weight: 600; }
+.replay-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.replay-charts canvas { width: 100%; background: #0d1b16; border-radius: 5px; }
+.jump:disabled { opacity: .55; cursor: default; }
+
+
+.shape-timeline::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: clamp(0px, var(--replay-position, 0%), calc(100% - 4px)); width: 4px; background: #fff; }

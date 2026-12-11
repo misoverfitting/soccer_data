@@ -175,3 +175,5 @@ th small { margin-left: 3px; font-weight: 400; }
 @media (max-height: 450px) and (min-width: 641px) {
   .examples-dialog [data-pitch] { max-height: 53dvh; }
 }
+
+.examples-dialog .replay-tracking-status { min-height: 1.2em; margin-top: 3px; color: var(--muted); text-align: center; font-size: .75rem; }

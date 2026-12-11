@@ -40,10 +40,24 @@ def window(action, events, take_ons):
     return first, last
 
 
-def replay_players(frame_numbers, flip, team_id):
+def replay_pitch():
+    return dict(length=g["match"]["pitch_length"], width=g["match"]["pitch_width"])
+
+
+def replay_ball(frame, flip):
+    _, ball = g["get_frame"](frame)
+    if ball is None or not np.isfinite(ball).all():
+        return dict(ball=None)
+    raw = g["TRACK_LINES"]
+    detected = json.loads(raw[frame])["ball_data"]["is_detected"] if raw is not None else None
+    return dict(ball=[float(value * flip) for value in ball], ballDetected=detected)
+
+
+def replay_players(frame_numbers, flip, team_id, pitch):
     """Hide off-pitch estimates and segments that imply implausible player speed."""
+    half_length, half_width = pitch["length"] / 2, pitch["width"] / 2
     tracks = [{pid: (x, y) for pid, (x, y, _) in g["get_frame"](frame)[0].items()
-               if pid in g["pid_team"] and abs(x) <= 52.5 and abs(y) <= 34}
+               if pid in g["pid_team"] and abs(x) <= half_length and abs(y) <= half_width}
               for frame in frame_numbers]
     output = []
     for i, frame in enumerate(frame_numbers):
@@ -63,6 +77,7 @@ def replay_players(frame_numbers, flip, team_id):
 
 def score_match(match, actions, take_ons, examples):
     g["use_match"](str(match))
+    pitch = replay_pitch()
     events = g["events"].drop_duplicates("event_id").set_index("event_id")
     phases = pd.read_csv(Path("../data/matches") / str(match) / f"{match}_phases_of_play.csv")
     possessions = g["pp"]
@@ -130,21 +145,20 @@ def score_match(match, actions, take_ons, examples):
         team_phases = period[period.team_in_possession_id == action.team_id]
         frames = []
         flip = -1 if action.attacking_side == "right_to_left" else 1
-        frame_numbers = sorted(f for f in set(range(clip_start, clip_end + 1, 2)) | {first, last}
-                               if clip_start <= f <= clip_end)
-        for frame, visible in zip(frame_numbers, replay_players(frame_numbers, flip, action.team_id)):
-            _, ball = g["get_frame"](frame)
+        frame_numbers = list(range(clip_start, clip_end + 1))
+        for frame, visible in zip(frame_numbers, replay_players(frame_numbers, flip, action.team_id, pitch)):
             shape = team_phases[(team_phases.frame_start <= frame) & (frame <= team_phases.frame_end)]
             shape_name = None if shape.empty else shape.iloc[-1].team_out_of_possession_phase_type
             frames.append(dict(
                 t=round((frame - clip_start) / FPS, 2),
                 players=visible,
-                ball=None if ball is None or not np.isfinite(ball[:2]).all() else [round(float(ball[0] * flip), 2), round(float(ball[1] * flip), 2)],
                 shape=shape_name if pd.notna(shape_name) else None,
-                scores=measured(frame),
+                **replay_ball(frame, flip),
             ))
+            if (frame - clip_start) % 2 == 0 or frame in (first, last):
+                frames[-1]["scores"] = measured(frame)
         a, b = measured(first), measured(last)
-        clip = dict(frames=frames, attack=action.team_shortname, defense=action.def_team,
+        clip = dict(frames=frames, pitch=pitch, sourceStart=clip_start, attack=action.team_shortname, defense=action.def_team,
                     clock=action.time, exactWindow=markers is not None,
                     start=(first - clip_start) / FPS, end=(last - clip_start) / FPS,
                     change=[round(y - x, 6) for x, y in zip(a, b)] if markers and a and b else None)

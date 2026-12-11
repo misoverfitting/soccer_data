@@ -4,7 +4,7 @@ const SHAPES = {
   defending_transition: '#ead38b', defending_quick_break: '#a6ce7c',
 };
 const FALLBACK = ['#92cfbe', '#e8ba91', '#adb9e1', '#d5b2dc'];
-const nameOf = shape => shape ? shape.replaceAll('_', ' ') : 'No shape tag';
+const nameOf = shape => shape ? shape.replaceAll('_', ' ') : 'Mixed';
 function colorOf(shape) {
   if (!shape) return '#697876';
   const index = [...shape].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
@@ -29,19 +29,27 @@ function replayFrame(samples, time) {
   }) };
 }
 
-function drawPitch(canvas, frame) {
+function drawPitch(canvas, frame, pitch) {
   const ctx = canvas.getContext('2d');
-  ctx.setTransform(7.5, 0, 0, 7.5, 420, 285);
+  const halfLength = pitch.length / 2;
+  const halfWidth = pitch.width / 2;
+  const scale = Math.min(canvas.width / (pitch.length + 22), canvas.height / (pitch.width + 14));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#0f211d';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
   ctx.fillStyle = '#142b27';
-  ctx.fillRect(-56, -38, 112, 76);
+  ctx.fillRect(-halfLength, -halfWidth, pitch.length, pitch.width);
   ctx.strokeStyle = '#61857a';
   ctx.lineWidth = 0.23;
-  ctx.strokeRect(-52.5, -34, 105, 68);
-  ctx.strokeRect(-52.5, -20.16, 16.5, 40.32);
-  ctx.strokeRect(36, -20.16, 16.5, 40.32);
+  ctx.strokeRect(-halfLength, -halfWidth, pitch.length, pitch.width);
+  ctx.strokeRect(-halfLength, -20.16, 16.5, 40.32);
+  ctx.strokeRect(halfLength - 16.5, -20.16, 16.5, 40.32);
+  ctx.strokeRect(-halfLength - 2, -3.66, 2, 7.32);
+  ctx.strokeRect(halfLength, -3.66, 2, 7.32);
   ctx.beginPath();
-  ctx.moveTo(0, -34);
-  ctx.lineTo(0, 34);
+  ctx.moveTo(0, -halfWidth);
+  ctx.lineTo(0, halfWidth);
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(0, 0, 9.15, 0, Math.PI * 2);
@@ -52,12 +60,21 @@ function drawPitch(canvas, frame) {
     ctx.arc(x, -y, 0.95, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (frame.ball) {
+  if (!frame.ball) return 'Ball location unavailable';
+  const [x, y] = frame.ball;
+  const outside = Math.abs(x) > halfLength || Math.abs(y) > halfWidth;
+  if (outside && frame.ballDetected !== true) return 'Ball not detected beyond the pitch';
+  ctx.beginPath();
+  ctx.arc(x, -y, 0.65, 0, Math.PI * 2);
+  ctx.lineWidth = 0.25;
+  if (frame.ballDetected === true) {
     ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(frame.ball[0], -frame.ball[1], 0.55, 0, Math.PI * 2);
     ctx.fill();
+  } else {
+    ctx.strokeStyle = '#e2e8df';
+    ctx.stroke();
   }
+  return outside ? 'Ball beyond the pitch' : '';
 }
 
 function drawChart(canvas, clip, frame, metric, color) {
@@ -80,6 +97,7 @@ function drawChart(canvas, clip, frame, metric, color) {
   ctx.beginPath();
   let connected = false;
   for (const sample of samples) {
+    if (!('scores' in sample)) continue;
     if (!sample.scores) { connected = false; continue; }
     if (connected) ctx.lineTo(x(sample.t), y(sample.scores[metric]));
     else ctx.moveTo(x(sample.t), y(sample.scores[metric]));
@@ -112,6 +130,7 @@ export function showExamples(pattern, trigger) {
           <canvas width="840" height="570" data-pitch aria-label="Player and ball positions"></canvas>
           <span class="replay-team right-team" data-right-team></span>
         </div>
+        <p class="replay-tracking-status" data-ball-status></p>
         <div class="replay-controls">
           <button class="replay-icon" data-play aria-label="Play"><span aria-hidden="true">▶</span></button>
           <div class="replay-progress">
@@ -142,12 +161,13 @@ export function showExamples(pattern, trigger) {
     const frame = replayFrame(clip.frames, time);
     el('[data-shape]').textContent = nameOf(frame.shape);
     el('[data-shape]').style.color = colorOf(frame.shape);
-    drawPitch(el('[data-pitch]'), frame);
+    el('[data-ball-status]').textContent = drawPitch(el('[data-pitch]'), frame, clip.pitch);
+    const measured = clip.frames.findLast(sample => sample.t <= time && 'scores' in sample);
     for (const [metric, label, selector, color] of [
       [0, 'Danger', 'd', '#f1bc85'], [1, 'Integrity', 'i', '#9ae1cd'],
     ]) {
-      el(`[data-${label.toLowerCase()}]`).textContent = frame.scores
-        ? `${label} · ${frame.scores[metric].toFixed(3)}` : `${label} · unavailable`;
+      el(`[data-${label.toLowerCase()}]`).textContent = measured?.scores
+        ? `${label} · ${measured.scores[metric].toFixed(3)}` : `${label} · unavailable`;
       drawChart(el(`[data-${selector}-chart]`), clip, frame, metric, color);
     }
   }

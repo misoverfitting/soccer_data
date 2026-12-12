@@ -101,8 +101,9 @@ summary { cursor: pointer; }
 .pattern-rate strong { color: var(--lime); }
 .pattern-body { padding: 18px; border-top: 1px solid var(--line); animation: arrive .25s ease-out; }
 .comparisons { display: grid; gap: 20px; grid-template-columns: repeat(3, 1fr); }
-.comparison > div:first-child { font-weight: 700; margin-bottom: 9px; }
-.bar-line { display: grid; align-items: center; grid-template-columns: 42px 1fr 57px; gap: 7px; font: 11px/1.7 var(--mono); color: var(--muted); }
+.comparison { display: grid; grid-template-columns: 42px minmax(0, 1fr) 57px; column-gap: 7px; }
+.comparison > div:first-child { grid-column: 2; text-align: center; font-weight: 700; margin-bottom: 9px; }
+.bar-line { display: grid; align-items: center; grid-column: 1 / -1; grid-template-columns: subgrid; font: 11px/1.7 var(--mono); color: var(--muted); }
 .bar-line strong { text-align: right; color: var(--ink); }
 .track { height: 6px; background: #2d4036; border-radius: 9px; overflow: hidden; }
 .track i { display: block; width: var(--value); height: 100%; background: var(--lime); border-radius: inherit; transform-origin: left; animation: fill .4s ease-out; }

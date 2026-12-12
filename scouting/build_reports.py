@@ -49,8 +49,8 @@ def findings(patterns):
     eligible = [p for p in patterns if p["team"]["actions"] >= MIN_ACTIONS and p["team"]["matches"] >= 3]
     insights = []
     for title, key, candidates in [
-        ("Test their defensive line", "high", [p for p in eligible if p["id"] != "cutback" and p["team"]["scored"] >= MIN_ACTIONS]),
-        ("Look for shooting routes", "shots", eligible),
+        ("Patterns ending in high danger", "high", [p for p in eligible if p["id"] != "cutback" and p["team"]["scored"] >= MIN_ACTIONS]),
+        ("Patterns leading to shots", "shots", eligible),
     ]:
         def gap(pattern):
             return rate(pattern["team"], key) - rate(pattern["league"], key)
@@ -63,7 +63,7 @@ def findings(patterns):
                 sample = team["scored" if key == "high" else "actions"]
                 insights.append(dict(title=title, pattern=lead["id"],
                                      text=f"{team[key]} of {sample} {lead['name'].lower()} actions {subject}, "
-                                          f"{percentage_pair(team, league, key)}. Prioritize these sequences in video review."))
+                                          f"{percentage_pair(team, league, key)}."))
     adjusted = [p for p in eligible if p["id"] != "cutback" and p["team"]["scored"] >= MIN_ACTIONS
                 and p["team"]["danger"] is not None and p["league"]["danger"] is not None]
     if adjusted:

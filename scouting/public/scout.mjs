@@ -120,7 +120,7 @@ function render(moveFocus) {
 }
 
 function comparison(label, team, average, isAdjusted = false) {
-  const scale = isAdjusted ? Math.max(Math.abs(team), Math.abs(average), 0.001) * 2 : 1;
+  const scale = isAdjusted ? Math.max(Math.abs(team), Math.abs(average), 0.001) * 4 : 1;
   const display = isAdjusted ? score : rate;
   return `<div class="comparison"><div>${label}</div>
     ${[['Team', team, 'team'], ['Avg', average, 'league']].map(([name, value, group]) => `

@@ -111,8 +111,8 @@ summary { cursor: pointer; }
 .adjusted-comparisons { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 20px; }
 .signed-track { position: relative; }
 .signed-track::after { content: ""; position: absolute; height: 100%; left: 50%; width: 1px; background: #c3d3c5; }
-.signed-track i { position: absolute; left: 50%; }
-.signed-track .negative { left: auto; right: 50%; transform-origin: right; }
+.signed-track i { position: absolute; left: 50%; border-radius: 0 9px 9px 0; }
+.signed-track .negative { left: auto; right: 50%; transform-origin: right; border-radius: 9px 0 0 9px; }
 @keyframes fill { from { transform: scaleX(0); } }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }

@@ -126,9 +126,9 @@ export function showExamples(pattern, trigger) {
     <div data-view hidden>
       <div class="replay-media">
         <div class="replay-pitch">
-          <span class="replay-team left-team" data-left-team></span>
+          <span class="replay-team left-team" data-left-team><span></span></span>
           <canvas width="840" height="570" data-pitch aria-label="Player and ball positions"></canvas>
-          <span class="replay-team right-team" data-right-team></span>
+          <span class="replay-team right-team" data-right-team><span></span></span>
         </div>
         <p class="replay-tracking-status" data-ball-status></p>
         <div class="replay-controls">
@@ -152,6 +152,17 @@ export function showExamples(pattern, trigger) {
   const play = el('[data-play]');
   const status = el('[data-status]');
   const view = el('[data-view]');
+  const teamLabels = [...dialog.querySelectorAll('.replay-team')];
+  function fitTeamLabels() {
+    for (const label of teamLabels) {
+      const text = label.firstElementChild;
+      if (label.clientWidth && text.offsetWidth) {
+        text.style.setProperty('--fit', Math.min(1, label.clientWidth / text.offsetWidth));
+      }
+    }
+  }
+  const labelObserver = new ResizeObserver(fitTeamLabels);
+  teamLabels.forEach(label => labelObserver.observe(label));
   let index = 0, clip, timer, request, playbackStart;
   dialog.setAttribute('aria-labelledby', 'replay-title');
   el('h2').textContent = pattern.name;
@@ -200,8 +211,8 @@ export function showExamples(pattern, trigger) {
       clip = loaded;
       seek.max = clip.frames.at(-1).t;
       seek.value = 0;
-      el('[data-left-team]').textContent = clip.attack;
-      el('[data-right-team]').textContent = clip.defense;
+      el('[data-left-team] span').textContent = clip.attack;
+      el('[data-right-team] span').textContent = clip.defense;
       el('[data-shapes]').replaceChildren(...clip.frames.slice(0, -1).map((sample, i) => {
         const segment = document.createElement('span');
         segment.style.background = colorOf(sample.shape);
@@ -211,6 +222,7 @@ export function showExamples(pattern, trigger) {
       }));
       status.textContent = '';
       view.hidden = false;
+      fitTeamLabels();
       render();
     } catch (error) {
       if (!signal.aborted) status.textContent = 'This replay could not load.';
@@ -242,6 +254,7 @@ export function showExamples(pattern, trigger) {
   dialog.addEventListener('close', () => {
     pause();
     request?.abort();
+    labelObserver.disconnect();
     dialog.remove();
     if (trigger.isConnected) trigger.focus();
   });

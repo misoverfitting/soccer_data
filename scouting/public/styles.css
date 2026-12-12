@@ -147,8 +147,9 @@ th small { margin-left: 3px; font-weight: 400; }
 .replay-icon:hover { background: #cfff7914; }
 .replay-icon:disabled { opacity: .45; cursor: default; }
 .replay-nav [data-counter] { font: 12px var(--mono); white-space: nowrap; }
-.replay-pitch { display: grid; grid-template-columns: minmax(45px, 1fr) minmax(0, 6.5fr) minmax(45px, 1fr); gap: 5px; align-items: center; }
-.replay-team { text-align: center; overflow-wrap: anywhere; font-size: clamp(.65rem, 1.25vw, .92rem); font-weight: 700; }
+.replay-pitch { display: grid; grid-template-columns: minmax(45px, 1.25fr) minmax(0, 6fr) minmax(45px, 1.25fr); gap: 5px; align-items: center; }
+.replay-team { min-width: 0; white-space: nowrap; font-size: clamp(.65rem, 1.15vw, .88rem); font-weight: 700; }
+.replay-team span { display: block; width: max-content; position: relative; left: 50%; translate: -50% 0; scale: var(--fit, 1); }
 .left-team { color: #f1bc85; }
 .right-team { color: #9ae1cd; }
 .examples-dialog [data-pitch] { width: 100%; max-height: 63dvh; object-fit: contain; background: #142b27; border-radius: 8px; display: block; }

@@ -138,7 +138,7 @@ function patternCard(pattern) {
   const adjustedComparisons = Object.entries(adjusted).map(([key, label]) =>
     comparison(label, pattern.team[key], pattern.league[key], true)).join('');
   return `<details class="pattern" id="pattern-${escape(pattern.id)}">
-    <summary><span><strong>${escape(pattern.name)}</strong><small>${pattern.team.actions} actions/${pattern.team.matches} matches</small></span>
+    <summary><span><strong>${escape(pattern.name)}</strong><small>[${pattern.team.actions} actions / ${pattern.team.matches} matches]</small></span>
     <span class="pattern-rate"><strong>${rate(ratio(pattern.team, 'high'))}</strong><small>High danger</small></span></summary>
     <div class="pattern-body">
       <div class="comparisons">${comparisons}</div>

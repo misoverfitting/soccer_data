@@ -117,9 +117,9 @@ export function showExamples(pattern, trigger) {
   dialog.innerHTML = `
     <header><div><p class="eyebrow">Tracking replay</p><h2 id="replay-title"></h2></div>
       <div class="replay-nav">
-        <button class="replay-icon" data-prev aria-label="Previous clip"><span aria-hidden="true">←</span></button>
+        <button class="replay-icon" data-prev aria-label="Previous clip"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M16 10H4m5-5-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <span data-counter></span>
-        <button class="replay-icon" data-next aria-label="Next clip"><span aria-hidden="true">→</span></button>
+        <button class="replay-icon" data-next aria-label="Next clip"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <button class="jump" data-close aria-label="Close examples">Close</button></header>
     <p data-status role="status"></p>
@@ -199,7 +199,7 @@ export function showExamples(pattern, trigger) {
     request?.abort();
     request = new AbortController();
     const { signal } = request;
-    el('[data-counter]').textContent = `${index + 1} / ${pattern.examples.length}`;
+    el('[data-counter]').textContent = `${index + 1}/${pattern.examples.length}`;
     el('[data-prev]').disabled = el('[data-next]').disabled = pattern.examples.length < 2;
     view.hidden = true;
     status.textContent = 'Loading replay…';

@@ -133,3 +133,32 @@ def shape_table(X, hiD, team=None):
                                          high_danger=("hi", "mean"), shot10=("shot10", "mean"), regain5=("regain5", "mean")).reset_index()
     T["share"] = T.n / T.groupby("label").n.transform("sum")
     return T
+
+
+def summarise_move_attribution(path=None):
+    """One row per pattern action from the per-defender move-window results: the defender with the largest positive cut.
+    Ties are broken by the higher player id, as in the scouting app (max over (cut, player) pairs)."""
+    D = pd.concat([pd.read_csv(f) for f in glob.glob(f"{path or W}/move_attr_*.csv.gz")], ignore_index=True).dropna(subset=["player_id"])
+    D = D.dropna(subset=["cut_move"])
+    top = D.sort_values(["cut_move", "player_id"], ascending=False).groupby("aid").head(1)
+    top = top[top.cut_move > 0]
+    return top.assign(window_s=(top.move_end - top.move_start) / 10)[["aid", "move_start", "move_end", "window_s", "player_id", "cut_move"]] \
+              .rename(columns={"player_id": "mv_top_def", "cut_move": "mv_top_cut"})
+
+def set_attribution(X, method="move"):
+    """Choose which danger attribution fills top_def / top_cut.
+    'move': the scouting app's move-window method; defender-beating carries (no reviewed take-on frame) keep the 1 s method.
+    '1s':   the original 1 s look-back at the pattern's last frame (kept so we can revert)."""
+    X = X.copy()
+    X["top_def_1s"], X["top_cut_1s"] = X.top_def, X.top_cut
+    if method == "1s":
+        X["attribution"] = "1s"
+        return X
+    M = summarise_move_attribution()
+    X = X.drop(columns=[c for c in M.columns if c != "aid" and c in X]).merge(M, on="aid", how="left")
+    pattern = X.label != "other"
+    carry = X.label == "defender_beating_carry"
+    X.loc[pattern & ~carry, "top_def"] = X.loc[pattern & ~carry, "mv_top_def"]
+    X.loc[pattern & ~carry, "top_cut"] = X.loc[pattern & ~carry, "mv_top_cut"]
+    X["attribution"] = np.where(carry, "1s", np.where(pattern, "move", ""))
+    return X
